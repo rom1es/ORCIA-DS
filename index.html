@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ORCIA — Plateforme de Gouvernance &amp; Orchestration IA</title>
+    <meta
+      name="description"
+      content="Interface complète du projet ORCIA (Direction C) : Cockpit, Mon Assistant, Mes Processus à ancrage humain, Agents IA, Espaces & Packs Métiers, Ontologie, FinOps, Journal d'Activité et Configuration."
+    />
+    <meta property="og:title" content="ORCIA — Plateforme de Gouvernance & Orchestration IA" />
+    <meta
+      property="og:description"
+      content="Interface complète du projet ORCIA construite avec le Design System ORCIA Direction C."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <script>
+      (function () {
+        try {
+          var theme = window.localStorage.getItem("orcia_theme") || "light";
+          var locale = window.localStorage.getItem("orcia_locale") || "fr";
+          document.documentElement.dataset.theme = theme;
+          document.documentElement.lang = locale;
+        } catch (_err) {
+          document.documentElement.dataset.theme = "light";
+          document.documentElement.lang = "fr";
+        }
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

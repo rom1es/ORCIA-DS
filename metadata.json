@@ -1,0 +1,5 @@
+{
+  "name": "ORCIA — Plateforme de Gouvernance & Orchestration IA",
+  "description": "Interface complète du projet ORCIA construite avec le Design System ORCIA (Direction C) : Cockpit, Mon Assistant avec traces d'exécution, Mes Processus à ancrage humain et arrêt d'urgence, Agents IA, Espaces & Packs Métiers, Ontologie & Vocabulaire, FinOps, Journal d'Activité et Configuration.",
+  "requestFramePermissions": []
+}

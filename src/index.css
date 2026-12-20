@@ -1,0 +1,61 @@
+@import "tailwindcss";
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", "Inter", "Geist Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", "Geist Mono", monospace;
+}
+
+/* Dark-mode derived tints strictly computed from ORCIA tokens (zero raw hex) */
+[data-theme="dark"] {
+  color-scheme: dark;
+  --color-human-led-bg: color-mix(in srgb, var(--color-human-led-violet) 22%, var(--color-surface-card));
+  --color-ontology-bg: color-mix(in srgb, var(--color-ontology-cyan) 18%, var(--color-surface-card));
+}
+
+[data-theme="dark"] input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+[data-theme="dark"] textarea,
+[data-theme="dark"] select {
+  background-color: var(--color-surface-card);
+  color: var(--color-foreground);
+}
+
+[data-theme="dark"] form textarea.bg-transparent,
+[data-theme="dark"] textarea.bg-transparent {
+  background-color: transparent;
+}
+
+/* Custom subtle scrollbars aligned to ORCIA tokens */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background-color: var(--color-border-strong);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background-color: var(--color-muted-foreground);
+}
+
+/* Help drawer example callout helpers bound to ORCIA tokens */
+.orcia-help-callout-example {
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-help-example-border);
+  background-color: var(--color-help-example-bg);
+  padding: 8px 10px;
+  font-size: 12px;
+  color: var(--color-help-example-text);
+}
+
+.orcia-help-callout-example-title {
+  font-weight: 700;
+  color: var(--color-help-example-title);
+  margin-bottom: 2px;
+}
