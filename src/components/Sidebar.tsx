@@ -21,6 +21,7 @@ import {
   Search,
   Settings,
   Shield,
+  SlidersHorizontal,
   Wallet,
   Workflow,
   X,
@@ -40,6 +41,8 @@ interface SidebarProps {
   spaces: Space[];
   activeSpace: Space | null;
   pendingReviewsBySpace: Record<string, number>;
+  pendingProcessesCount: number;
+  hasUnreadProcessStateChange: boolean;
   collapsed: boolean;
   mobileOpen: boolean;
   onToggleCollapse: () => void;
@@ -73,6 +76,8 @@ export function Sidebar({
   spaces,
   activeSpace,
   pendingReviewsBySpace,
+  pendingProcessesCount,
+  hasUnreadProcessStateChange,
   collapsed,
   mobileOpen,
   onToggleCollapse,
@@ -135,6 +140,7 @@ export function Sidebar({
   }[] = [
     { id: 'cockpit', label: 'Cockpit', icon: LayoutDashboard },
     { id: 'organization', label: 'Mon Organisation', icon: Building2 },
+    { id: 'glossary', label: 'Mon Glossaire', icon: BookMarked },
     { id: 'finops', label: 'FinOps', icon: Wallet },
     { id: 'admin', label: 'Administration', icon: Shield, adminOnly: true },
     { id: 'help', label: 'Aide', icon: HelpCircle },
@@ -160,20 +166,37 @@ export function Sidebar({
     icon: React.ComponentType<{ className?: string }>;
     badge?: number;
     badgeTone?: 'amber' | 'slate';
+    badgeTitle?: string;
+    hasUnreadDot?: boolean;
   }[] = [
-    { id: 'assistant', label: 'Assistant', icon: MessageSquare },
-    { id: 'processes', label: 'Processus', icon: Workflow },
+    { id: 'assistant', label: 'Mon Assistant', icon: MessageSquare },
+    {
+      id: 'processes',
+      label: 'Mes Processus',
+      icon: Workflow,
+      badge: pendingProcessesCount > 0 ? pendingProcessesCount : undefined,
+      badgeTone: 'amber',
+      badgeTitle:
+        pendingProcessesCount > 0
+          ? `${pendingProcessesCount} processus en attente`
+          : undefined,
+      hasUnreadDot: hasUnreadProcessStateChange,
+    },
     {
       id: 'reviews',
-      label: 'Revues',
+      label: 'Mes Revues',
       icon: CheckSquare,
       badge: activeSpacePendingReviews > 0 ? activeSpacePendingReviews : undefined,
       badgeTone: 'amber',
+      badgeTitle:
+        activeSpacePendingReviews > 0
+          ? `${activeSpacePendingReviews} revue(s) en attente`
+          : undefined,
     },
-    { id: 'deliverables', label: 'Livrables', icon: FileText },
+    { id: 'deliverables', label: 'Mes Livrables', icon: FileText },
     {
       id: 'sources',
-      label: 'Sources',
+      label: 'Mes Sources',
       icon: Database,
       badge: activeConnectedSourcesCount,
       badgeTone: 'slate',
@@ -186,6 +209,7 @@ export function Sidebar({
     icon: React.ComponentType<{ className?: string }>;
     badge?: number;
   }[] = [
+    { id: 'process-studio', label: 'Processus', icon: SlidersHorizontal },
     { id: 'agents', label: 'Agents', icon: Bot },
     { id: 'glossary', label: 'Glossaire', icon: BookMarked },
     {
@@ -612,10 +636,10 @@ export function Sidebar({
               <div>
                 {!isCompact && (
                   <div className="px-2.5 mb-1.5 text-[11px] font-semibold tracking-wider text-[var(--color-sidebar-muted)] uppercase">
-                    Travail
+                    Mon Travail
                   </div>
                 )}
-                <nav className="space-y-0.5" aria-label="Travail de l'espace">
+                <nav className="space-y-0.5" aria-label="Mon Travail">
                   {spaceWorkItems.map((item) => {
                     const Icon = item.icon;
                     const active = route.section === item.id;
@@ -629,9 +653,17 @@ export function Sidebar({
                         }}
                         title={
                           isCompact
-                            ? item.badge !== undefined
-                              ? `${item.label} (${item.badge})`
-                              : item.label
+                            ? [
+                                item.label,
+                                item.badge !== undefined
+                                  ? item.badgeTitle ?? `(${item.badge})`
+                                  : null,
+                                item.hasUnreadDot
+                                  ? 'Changement d’état depuis votre dernière visite'
+                                  : null,
+                              ]
+                                .filter(Boolean)
+                                .join(' · ')
                             : undefined
                         }
                         className={`w-full flex items-center gap-2.5 rounded-lg text-sm font-medium transition-colors relative ${
@@ -654,25 +686,48 @@ export function Sidebar({
                             <span className="truncate flex-1 text-left">
                               {item.label}
                             </span>
-                            {item.badge !== undefined && (
-                              <span
-                                className={`text-[11px] font-medium tabular-nums px-1.5 py-0.5 rounded ${
-                                  item.badgeTone === 'amber'
-                                    ? 'bg-[var(--color-arbitration-bg)] text-[var(--color-arbitration-amber)] border border-[var(--color-arbitration-amber)]/30'
-                                    : active
-                                      ? 'bg-[var(--color-badge-cobalt-bg)] text-[var(--color-badge-cobalt-fg)]'
-                                      : 'bg-[var(--color-surface-muted)] text-[var(--color-muted-foreground)]'
-                                }`}
-                              >
-                                {item.badge}
+                            {(item.hasUnreadDot || item.badge !== undefined) && (
+                              <span className="flex items-center gap-1.5 shrink-0">
+                                {item.hasUnreadDot && (
+                                  <span
+                                    className="w-2 h-2 rounded-full bg-[var(--color-primary-cobalt)] shrink-0"
+                                    title="Changement d’état d’un processus depuis votre dernière visite"
+                                    aria-label="Changement d’état non lu"
+                                  />
+                                )}
+                                {item.badge !== undefined && (
+                                  <span
+                                    title={item.badgeTitle}
+                                    className={`text-[11px] font-medium tabular-nums px-1.5 py-0.5 rounded ${
+                                      item.badgeTone === 'amber'
+                                        ? 'bg-[var(--color-arbitration-bg)] text-[var(--color-arbitration-amber)] border border-[var(--color-arbitration-amber)]/30'
+                                        : active
+                                          ? 'bg-[var(--color-badge-cobalt-bg)] text-[var(--color-badge-cobalt-fg)]'
+                                          : 'bg-[var(--color-surface-muted)] text-[var(--color-muted-foreground)]'
+                                    }`}
+                                  >
+                                    {item.badge}
+                                  </span>
+                                )}
                               </span>
                             )}
                           </>
                         )}
+                        {isCompact && item.hasUnreadDot && (
+                          <span
+                            className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[var(--color-primary-cobalt)]"
+                            aria-label="Changement d’état non lu"
+                          />
+                        )}
                         {isCompact &&
                           item.badge !== undefined &&
                           item.badgeTone === 'amber' && (
-                            <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[var(--color-arbitration-amber)]" />
+                            <span
+                              className={`absolute right-1.5 w-2 h-2 rounded-full bg-[var(--color-arbitration-amber)] ${
+                                item.hasUnreadDot ? 'bottom-1.5' : 'top-1.5'
+                              }`}
+                              aria-label={item.badgeTitle}
+                            />
                           )}
                       </button>
                     );

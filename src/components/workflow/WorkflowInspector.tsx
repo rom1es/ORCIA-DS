@@ -1261,7 +1261,7 @@ export function WorkflowInspector({
         <div className="pt-2 text-[11px] text-[var(--color-muted-foreground)] space-y-1">
           <div>• Glissez une carte pour la déplacer librement</div>
           <div>• Cliquez sur un port en bas d’une carte pour relier</div>
-          <div>• Utilisez « Simuler le flux » pour tester votre graphe</div>
+          <div>• Cliquez sur « Auto-aligner » pour organiser vos étapes</div>
         </div>
       </div>
     </aside>

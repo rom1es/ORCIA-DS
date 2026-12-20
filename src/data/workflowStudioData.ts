@@ -46,21 +46,28 @@ export function getPortLabel(kind: WorkflowBrickKind, portId: PortId): string {
   return found?.label ?? 'Suivant';
 }
 
-export function getNodeDimensions(node: WorkflowNode): {
+export function getNodeDimensions(
+  node: WorkflowNode,
+  options?: { readOnly?: boolean }
+): {
   width: number;
   height: number;
 } {
+  const isReadOnly = options?.readOnly ?? false;
   if (node.kind === "Zone d'essai") {
     const itemsCount = node.loopData?.items.length ?? 0;
-    const suboptimal = hasSuboptimalOrderInLoop(node);
-    const baseHeight = 178 + (suboptimal ? 54 : 0);
+    const suboptimal = !isReadOnly && hasSuboptimalOrderInLoop(node);
+    const baseHeight = (isReadOnly ? 256 : 214) + (suboptimal ? 60 : 0);
     const perItemHeight = 76;
     return {
       width: 356,
-      height: Math.max(230, baseHeight + itemsCount * perItemHeight),
+      height: Math.max(280, baseHeight + itemsCount * perItemHeight),
     };
   }
-  return { width: 272, height: 126 };
+  return {
+    width: 272,
+    height: isReadOnly ? 236 : 176,
+  };
 }
 
 export function hasSuboptimalOrderInLoop(node: WorkflowNode): boolean {
@@ -241,7 +248,7 @@ export function createWorkflowNode(
 
 /* ==================== READY-TO-USE TEMPLATES ==================== */
 
-export const WORKFLOW_TEMPLATES: WorkflowTemplate[] = [
+const RAW_WORKFLOW_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'tpl-reclamation',
     name: 'Traitement Réclamation Client',
@@ -620,30 +627,66 @@ export const WORKFLOW_TEMPLATES: WorkflowTemplate[] = [
 
 /* ==================== AUTO-LAYOUT (LAYERED 2D DAG) ==================== */
 
+export interface AutoLayoutOptions {
+  readOnly?: boolean;
+  measuredHeights?: Record<string, number>;
+  horizontalGap?: number;
+  verticalGap?: number;
+  centerAxisX?: number;
+  startY?: number;
+}
+
+function getPortHorizontalBias(port: PortId): number {
+  switch (port) {
+    case 'out':
+    case 'pass':
+    case 'loop_valid':
+      return -70;
+    case 'fail':
+    case 'error':
+    case 'loop_limit':
+      return 140;
+  }
+}
+
 export function autoLayoutGraph(
   nodes: WorkflowNode[],
-  edges: WorkflowEdge[]
+  edges: WorkflowEdge[],
+  options?: AutoLayoutOptions
 ): WorkflowNode[] {
   if (nodes.length === 0) return nodes;
 
+  const isReadOnly = options?.readOnly ?? false;
+  const horizontalGap = options?.horizontalGap ?? 84;
+  const verticalGap = options?.verticalGap ?? 86;
+  const centerAxisX = options?.centerAxisX ?? 520;
+  const startY = options?.startY ?? 40;
+  const measuredHeights = options?.measuredHeights;
+
+  const nodeIds = new Set(nodes.map((n) => n.id));
+  const validEdges = edges.filter(
+    (e) => nodeIds.has(e.sourceId) && nodeIds.has(e.targetId) && e.sourceId !== e.targetId
+  );
+
   const incomingCount: Record<string, number> = {};
+  const incomingEdges: Record<string, WorkflowEdge[]> = {};
   const outgoing: Record<string, WorkflowEdge[]> = {};
-  nodes.forEach((n) => {
+  const originalOrder: Record<string, number> = {};
+
+  nodes.forEach((n, idx) => {
     incomingCount[n.id] = 0;
+    incomingEdges[n.id] = [];
     outgoing[n.id] = [];
-  });
-  edges.forEach((e) => {
-    const prevIn = incomingCount[e.targetId];
-    if (prevIn !== undefined) {
-      incomingCount[e.targetId] = prevIn + 1;
-    }
-    const outList = outgoing[e.sourceId];
-    if (outList) {
-      outList.push(e);
-    }
+    originalOrder[n.id] = idx;
   });
 
-  // Assign layers via BFS from roots
+  validEdges.forEach((e) => {
+    incomingCount[e.targetId] = (incomingCount[e.targetId] ?? 0) + 1;
+    incomingEdges[e.targetId]?.push(e);
+    outgoing[e.sourceId]?.push(e);
+  });
+
+  // Assign layers via longest-path BFS from roots (guarantees parents always sit strictly above children)
   const layerMap: Record<string, number> = {};
   const queue: string[] = [];
 
@@ -662,7 +705,8 @@ export function autoLayoutGraph(
   }
 
   let safety = 0;
-  while (queue.length > 0 && safety < 500) {
+  const maxLayerCap = Math.max(12, nodes.length);
+  while (queue.length > 0 && safety < nodes.length * nodes.length + 200) {
     safety++;
     const curr = queue.shift()!;
     const currLayer = layerMap[curr] ?? 0;
@@ -670,13 +714,13 @@ export function autoLayoutGraph(
       const nextLayer = currLayer + 1;
       const existingLayer = layerMap[edge.targetId];
       if (existingLayer === undefined || nextLayer > existingLayer) {
-        layerMap[edge.targetId] = Math.min(nextLayer, 12);
+        layerMap[edge.targetId] = Math.min(nextLayer, maxLayerCap);
         queue.push(edge.targetId);
       }
     }
   }
 
-  // Assign any disconnected nodes
+  // Assign any disconnected nodes cleanly to layer 0
   nodes.forEach((n) => {
     if (layerMap[n.id] === undefined) {
       layerMap[n.id] = 0;
@@ -695,28 +739,82 @@ export function autoLayoutGraph(
     .map(Number)
     .sort((a, b) => a - b);
 
-  const horizontalGap = 72;
-  const verticalGap = 76;
-  const centerAxisX = 520;
+  const getEffectiveDim = (n: WorkflowNode) => {
+    const est = getNodeDimensions(n, { readOnly: isReadOnly });
+    const measuredH = measuredHeights?.[n.id];
+    return {
+      width: est.width,
+      height:
+        measuredH !== undefined && measuredH > 0
+          ? Math.max(est.height, Math.ceil(measuredH))
+          : est.height,
+    };
+  };
 
-  let currentY = 40;
-  const positioned: Record<string, { x: number; y: number }> = {};
+  let currentY = startY;
+  const positioned: Record<string, { x: number; y: number; width: number }> = {};
 
   for (const layerIdx of sortedLayerIndices) {
-    const row = layers[layerIdx];
-    if (!row) continue;
-    const dims = row.map((n) => getNodeDimensions(n));
+    const rawRow = layers[layerIdx];
+    if (!rawRow) continue;
+
+    // Order nodes in this layer by parent barycenter + semantic port bias
+    // (keeps main/valid path on the left and error/rejection branches on the right without wire crossings)
+    const row = [...rawRow].sort((a, b) => {
+      if (layerIdx === 0) {
+        return (originalOrder[a.id] ?? 0) - (originalOrder[b.id] ?? 0);
+      }
+      const scoreOf = (node: WorkflowNode) => {
+        const inc = incomingEdges[node.id] ?? [];
+        const placedParents = inc
+          .map((e) => {
+            const p = positioned[e.sourceId];
+            if (!p) return null;
+            return p.x + p.width / 2 + getPortHorizontalBias(e.sourcePort);
+          })
+          .filter((v): v is number => v !== null);
+        if (placedParents.length === 0) {
+          return centerAxisX + (originalOrder[node.id] ?? 0);
+        }
+        return (
+          placedParents.reduce((sum, v) => sum + v, 0) / placedParents.length
+        );
+      };
+      const diff = scoreOf(a) - scoreOf(b);
+      if (Math.abs(diff) > 1) return diff;
+      return (originalOrder[a.id] ?? 0) - (originalOrder[b.id] ?? 0);
+    });
+
+    const dims = row.map((n) => getEffectiveDim(n));
     const totalWidth =
       dims.reduce((sum, d) => sum + d.width, 0) +
       Math.max(0, row.length - 1) * horizontalGap;
 
-    let cursorX = Math.max(40, Math.round(centerAxisX - totalWidth / 2));
+    // For a single-node row with placed parents, gently align under parents' midpoint while keeping graph balanced
+    let rowStartX = Math.round(centerAxisX - totalWidth / 2);
+    if (row.length === 1) {
+      const single = row[0]!;
+      const inc = incomingEdges[single.id] ?? [];
+      const parentCenters = inc
+        .map((e) => {
+          const p = positioned[e.sourceId];
+          return p ? p.x + p.width / 2 : null;
+        })
+        .filter((v): v is number => v !== null);
+      if (parentCenters.length > 0) {
+        const avgParentCenter =
+          parentCenters.reduce((sum, v) => sum + v, 0) / parentCenters.length;
+        rowStartX = Math.round(avgParentCenter - totalWidth / 2);
+      }
+    }
+
+    let cursorX = rowStartX;
     let maxRowHeight = 0;
 
     row.forEach((n, i) => {
       const dim = dims[i];
       if (!dim) return;
-      positioned[n.id] = { x: cursorX, y: currentY };
+      positioned[n.id] = { x: cursorX, y: currentY, width: dim.width };
       cursorX += dim.width + horizontalGap;
       maxRowHeight = Math.max(maxRowHeight, dim.height);
     });
@@ -724,12 +822,27 @@ export function autoLayoutGraph(
     currentY += maxRowHeight + verticalGap;
   }
 
-  return nodes.map((n) => ({
-    ...n,
-    x: positioned[n.id]?.x ?? n.x,
-    y: positioned[n.id]?.y ?? n.y,
-  }));
+  // Normalize horizontal coordinates so the leftmost node always has comfortable left padding (>= 48px)
+  const allX = Object.values(positioned).map((p) => p.x);
+  const minX = allX.length > 0 ? Math.min(...allX) : 48;
+  const shiftX = minX < 48 ? 48 - minX : 0;
+
+  return nodes.map((n) => {
+    const pos = positioned[n.id];
+    return {
+      ...n,
+      x: pos ? pos.x + shiftX : n.x,
+      y: pos ? pos.y : n.y,
+    };
+  });
 }
+
+export const WORKFLOW_TEMPLATES: WorkflowTemplate[] = RAW_WORKFLOW_TEMPLATES.map(
+  (tpl) => ({
+    ...tpl,
+    nodes: autoLayoutGraph(tpl.nodes, tpl.edges, { readOnly: true }),
+  })
+);
 
 /* ==================== DYNAMIC GRAPH SIMULATOR ==================== */
 

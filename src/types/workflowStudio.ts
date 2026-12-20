@@ -142,3 +142,114 @@ export interface WorkflowHistoryRun {
   attemptsSummary?: string;
   events: SimTraceEvent[];
 }
+
+export type StepExecutionStatus =
+  | 'completed'
+  | 'running'
+  | 'waiting'
+  | 'error'
+  | 'cancelled'
+  | 'pending';
+
+export interface ProcessStepLogEntry {
+  time: string;
+  level: 'info' | 'success' | 'warning' | 'error';
+  message: string;
+}
+
+export interface ProcessStepExecutionDetail {
+  status: StepExecutionStatus;
+  startedAt?: string;
+  endedAt?: string;
+  duration?: string;
+  actor: string;
+  summary: string;
+  inputSummary?: string;
+  outputSummary?: string;
+  errorMessage?: string;
+  attemptLabel?: string;
+  logs: ProcessStepLogEntry[];
+}
+
+export interface StudioProcessSnapshot {
+  version: number;
+  publishedAt: string;
+  publishedBy: string;
+  nodes: WorkflowNode[];
+  edges: WorkflowEdge[];
+}
+
+export interface StudioProcessDefinition {
+  id: string;
+  name: string;
+  category: string;
+  description: string;
+  updatedAt: string;
+  updatedBy: string;
+  /** null = Brouillon (jamais publié) ; 1, 2, 3... = dernière version publiée */
+  publishedVersion: number | null;
+  publishedSnapshot: StudioProcessSnapshot | null;
+  draftNodes: WorkflowNode[];
+  draftEdges: WorkflowEdge[];
+  hasUnpublishedChanges: boolean;
+  /** true = processus désactivé depuis le Studio (non lançable dans Travail) */
+  disabled?: boolean;
+  disabledAt?: string;
+  disabledBy?: string;
+}
+
+export type ProcessExecutionStatus =
+  | 'En cours'
+  | 'En attente'
+  | 'Terminé'
+  | 'Erreur'
+  | 'Annulé';
+
+export interface ProcessStepMilestone {
+  nodeId: string;
+  stepTitle: string;
+  /** Format ISO YYYY-MM-DD */
+  dueDate: string;
+}
+
+export interface ProcessLaunchPayload {
+  /** Titre libre d'une ligne propre à cette instance d'exécution */
+  instanceTitle?: string;
+  context: string;
+  ticketUrl?: string;
+  documentationUrl?: string;
+  /** Obligatoire — format ISO YYYY-MM-DD */
+  targetEndDate: string;
+  stepMilestones: ProcessStepMilestone[];
+}
+
+export interface ProcessExecutionInstance {
+  id: string;
+  processId: string;
+  processName: string;
+  /** Titre personnalisé saisi lors du lancement de cette instance */
+  instanceTitle?: string;
+  category: string;
+  spaceId: string;
+  /** Numéro de version figé au démarrage de l'exécution */
+  version: number;
+  status: ProcessExecutionStatus;
+  currentStepId: string | null;
+  currentStepLabel: string;
+  completedStepsCount: number;
+  totalStepsCount: number;
+  startedAt: string;
+  endedAt: string | null;
+  triggeredBy: string;
+  contextLabel?: string;
+  ticketUrl?: string;
+  documentationUrl?: string;
+  /** Date de fin souhaitée (YYYY-MM-DD) */
+  targetEndDate?: string;
+  /** Jalons cibles associés à certaines étapes */
+  stepMilestones?: ProcessStepMilestone[];
+  /** Copie figée du graphe au moment du lancement (non modifiée par les publications ultérieures) */
+  snapshotNodes: WorkflowNode[];
+  snapshotEdges: WorkflowEdge[];
+  stepDetails: Record<string, ProcessStepExecutionDetail>;
+}

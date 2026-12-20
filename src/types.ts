@@ -6,6 +6,7 @@ export type UserRole =
 export type PlatformSection =
   | 'cockpit'
   | 'organization'
+  | 'glossary'
   | 'finops'
   | 'admin'
   | 'help';
@@ -19,13 +20,25 @@ export type SpaceSection =
   | 'agents'
   | 'glossary'
   | 'packs'
+  | 'process-studio'
   | 'settings';
 
 export type AppRoute =
   | { mode: 'platform'; section: PlatformSection }
   | { mode: 'space'; spaceId: string; section: SpaceSection };
 
-export type SourceType = 'Dépôt Git' | 'Jira' | 'Confluence' | 'SharePoint';
+export type SourceType =
+  | 'Dépôt Git'
+  | 'Jira'
+  | 'Confluence'
+  | 'SharePoint'
+  | 'Schéma SQL';
+
+export type SourceNature =
+  | 'Connaissances'
+  | 'Backlog & Tickets'
+  | 'Code & Contrats'
+  | 'Schémas SQL';
 
 export interface SpaceMember {
   id: string;
@@ -38,8 +51,17 @@ export interface SpaceMember {
 export interface SpaceSource {
   id: string;
   type: SourceType;
+  nature: SourceNature;
   label: string;
+  connector?: string;
   target: string;
+  targetRef?: string;
+  syncMode: 'Sonde 24h' | 'Temps réel' | 'Webhook' | 'Manuel';
+  freshnessStatus: 'À jour' | 'En pause' | 'Non connecté';
+  freshnessDetail?: string;
+  referentStatus?: 'ok' | 'renewal_required';
+  gitNexusStatus?: 'Indexé' | 'En pause' | 'N/A';
+  gitNexusDetail?: string;
   connected: boolean;
   lastSync?: string;
   documentsCount?: number;
@@ -62,10 +84,30 @@ export interface Pack {
   category: string;
   description: string;
   requiredSources: SourceType[];
+  sourceDescriptions?: string[];
+  origin?: 'Système' | 'Organisation';
+  priority?: number;
+  connectorMode?: 'Connecteur optionnel libre' | 'Connecteurs requis';
   agentIds: string[];
   processIds: string[];
   version: string;
   globallyEnabled: boolean;
+}
+
+export interface BuiltinPackRuntime {
+  id: string;
+  tier: 'TIER_1_REACT' | 'TIER_2_WEBVIEW';
+  runtimeId: string;
+  scopes: string;
+}
+
+export interface FederatedResource {
+  id: string;
+  name: string;
+  kind: 'Agent' | 'Compétence' | 'Connecteur' | 'Modèle';
+  packName: string;
+  scope: string;
+  status: 'Actif' | 'Disponible';
 }
 
 export interface Agent {
@@ -135,16 +177,19 @@ export interface Deliverable {
   contentPreview: string;
 }
 
-export type GlossaryScope = 'Organisation' | 'Équipe' | 'Espace';
+export type GlossaryLevel = 'L1' | 'L2' | 'L3' | 'L4';
+
+export type GlossaryScope = 'Organisation' | 'Direction' | 'Équipe' | 'Espace';
 
 export interface GlossaryTerm {
   id: string;
   term: string;
   definition: string;
   scope: GlossaryScope;
+  directionName?: string;
   teamName?: string;
   spaceId?: string;
-  level: 'L1' | 'L2' | 'L3' | 'L4';
+  level: GlossaryLevel;
   updatedAt: string;
 }
 
@@ -152,11 +197,17 @@ export interface GlossaryPromotionRequest {
   id: string;
   term: string;
   definition: string;
+  sourceLevel: GlossaryLevel;
+  targetLevel: GlossaryLevel;
+  sourceScopeLabel: string;
+  targetScopeLabel: string;
   sourceSpaceName: string;
   sourceTeamName: string;
+  targetDirectionName?: string;
+  targetTeamName?: string;
   proposedBy: string;
   proposedAt: string;
-  status: 'En attente' | 'Promu L3' | 'Refusé';
+  status: 'En attente' | 'Promu' | 'Refusé';
 }
 
 export interface ChatCitation {
@@ -170,6 +221,7 @@ export interface ChatMessage {
   sender: 'user' | 'assistant';
   content: string;
   timestamp: string;
+  thinkingSeconds?: number;
   agentSlug?: string;
   citations?: ChatCitation[];
   isStreaming?: boolean;
@@ -203,4 +255,38 @@ export interface OrgTeam {
   spacesCount: number;
   monthlyBudgetEur: number;
   monthlySpendEur: number;
+}
+
+export type OrgUnitKind = 'Direction / BU' | 'Pôle / Sous-BU' | 'ÉQUIPE';
+
+export interface OrgUnit {
+  id: string;
+  name: string;
+  slug: string;
+  kind: OrgUnitKind;
+  parentId: string | null;
+  leadName?: string;
+  leadEmail?: string;
+  membersCount: number;
+  spacesCount: number;
+  finopsActive: boolean;
+  billingTeamName?: string;
+}
+
+export interface PlatformAccount {
+  id: string;
+  name: string;
+  email: string;
+  status: 'Actif' | 'Suspendu';
+  roles: string[];
+  attachmentLabel?: string;
+}
+
+export interface SecOpsException {
+  id: string;
+  scopeName: string;
+  ruleType: 'Isolation de périmètre' | 'Restriction d’action' | 'Dérogation ciblée';
+  summary: string;
+  owner: string;
+  expiresAt: string;
 }

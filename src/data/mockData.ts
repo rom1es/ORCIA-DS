@@ -1,16 +1,24 @@
 import {
   Agent,
   AppRoute,
+  BuiltinPackRuntime,
   ChatThread,
   Deliverable,
+  FederatedResource,
+  GlossaryLevel,
   GlossaryPromotionRequest,
+  GlossaryScope,
   GlossaryTerm,
   OrgTeam,
+  OrgUnit,
   Pack,
+  PlatformAccount,
   PlatformSettings,
   ProcessDef,
   ProcessRun,
   ReviewGate,
+  SecOpsException,
+  SourceNature,
   SourceType,
   Space,
   UserRole,
@@ -34,6 +42,56 @@ export const INITIAL_PLATFORM_SETTINGS: PlatformSettings = {
   embeddingsConfigured: false,
 };
 
+export const BUILTIN_PACK_RUNTIMES: BuiltinPackRuntime[] = [
+  {
+    id: 'rt-mathml',
+    tier: 'TIER_1_REACT',
+    runtimeId: 'orcia.builtin.mathml',
+    scopes: 'read',
+  },
+  {
+    id: 'rt-mermaid',
+    tier: 'TIER_2_WEBVIEW',
+    runtimeId: 'orcia.builtin.mermaid',
+    scopes: 'read',
+  },
+];
+
+export const FEDERATED_RESOURCES: FederatedResource[] = [
+  {
+    id: 'fed-1',
+    name: 'Schémas Mermaid & Diagrammes d’architecture',
+    kind: 'Compétence',
+    packName: 'Pack SDLC',
+    scope: 'Espaces actifs',
+    status: 'Actif',
+  },
+  {
+    id: 'fed-2',
+    name: 'Connecteur GitLab Entreprise (AST & Diff)',
+    kind: 'Connecteur',
+    packName: 'Pack SDLC',
+    scope: 'Organisation',
+    status: 'Actif',
+  },
+  {
+    id: 'fed-3',
+    name: 'Gabarit PRD & User Stories INVEST / Gherkin',
+    kind: 'Modèle',
+    packName: 'Pack Documentation',
+    scope: 'Espaces actifs',
+    status: 'Actif',
+  },
+  {
+    id: 'fed-4',
+    name: 'Grille d’audit AIPD / RGPD & RBAC',
+    kind: 'Modèle',
+    packName: 'Pack Conformité & Audit',
+    scope: 'Organisation',
+    status: 'Disponible',
+  },
+];
+
 export const INITIAL_PACKS: Pack[] = [
   {
     id: 'pack-sdlc',
@@ -42,9 +100,16 @@ export const INITIAL_PACKS: Pack[] = [
     description:
       'Accélère la conception technique, la revue d’architecture et l’analyse des pull requests en reliant votre dépôt Git et votre suivi Jira.',
     requiredSources: ['Dépôt Git', 'Jira'],
+    sourceDescriptions: [
+      'Lecture/écriture gouvernée des Features, Epics et User Stories Jira',
+      'Lecture de l’arbre d’impact du code et réception des événements PR/MR',
+    ],
+    origin: 'Système',
+    priority: 1,
+    connectorMode: 'Connecteurs requis',
     agentIds: ['agent-architecte-api', 'agent-reviseur-code'],
     processIds: ['proc-revue-archi', 'proc-analyse-pr'],
-    version: '2.4',
+    version: '2.4.0',
     globallyEnabled: true,
   },
   {
@@ -54,9 +119,16 @@ export const INITIAL_PACKS: Pack[] = [
     description:
       'Structure vos spécifications fonctionnelles, maintient la base documentaire alignée avec le code et synthétise les notes de version.',
     requiredSources: ['Confluence', 'Dépôt Git'],
+    sourceDescriptions: [
+      'Consultation du socle documentaire et publication gouvernée des guides validés',
+      'Synchronisation des notes de version avec le dépôt applicatif',
+    ],
+    origin: 'Système',
+    priority: 2,
+    connectorMode: 'Connecteur optionnel libre',
     agentIds: ['agent-redacteur-spec', 'agent-synthetiseur-doc'],
     processIds: ['proc-spec-fonctionnelle', 'proc-maj-doc'],
-    version: '1.9',
+    version: '2.0.0',
     globallyEnabled: true,
   },
   {
@@ -66,9 +138,16 @@ export const INITIAL_PACKS: Pack[] = [
     description:
       'Prépare les contrôles RGPD, vérifie les habilitations IAM et produit des dossiers de preuves traçables avant mise en production.',
     requiredSources: ['Confluence', 'Jira'],
+    sourceDescriptions: [
+      'Revue du registre des traitements et dossiers AIPD sur Confluence',
+      'Suivi des actions correctives et revues IAM dans Jira',
+    ],
+    origin: 'Organisation',
+    priority: 3,
+    connectorMode: 'Connecteurs requis',
     agentIds: ['agent-auditeur-rgpd', 'agent-analyste-risques'],
     processIds: ['proc-controle-rgpd', 'proc-revue-iam'],
-    version: '1.3',
+    version: '1.3.0',
     globallyEnabled: true,
   },
 ];
@@ -207,44 +286,117 @@ export const INITIAL_PROCESSES: ProcessDef[] = [
 
 export function createDefaultSources(
   connectedTypes: SourceType[],
-  spaceSlug: string
+  spaceSlug: string,
+  options?: { pausedGit?: boolean }
 ): Space['sources'] {
-  const all: { type: SourceType; label: string; target: string; docs: number }[] = [
+  const all: {
+    type: SourceType;
+    nature: SourceNature;
+    label: string;
+    connector: string;
+    target: string;
+    targetRef: string;
+    syncMode: 'Sonde 24h' | 'Temps réel' | 'Webhook' | 'Manuel';
+    docs: number;
+    supportsGitNexus?: boolean;
+  }[] = [
     {
       type: 'Dépôt Git',
-      label: 'GitLab Entreprise',
+      nature: 'Code & Contrats',
+      label: `https://gitlab.interne/${spaceSlug}`,
+      connector: 'GitLab Entreprise',
       target: `gitlab.interne/${spaceSlug}`,
+      targetRef: 'main',
+      syncMode: 'Sonde 24h',
       docs: 418,
+      supportsGitNexus: true,
     },
     {
       type: 'Jira',
-      label: 'Jira Cloud',
+      nature: 'Backlog & Tickets',
+      label: `Jira Cloud · ${spaceSlug.toUpperCase().slice(0, 6)}`,
+      connector: 'Jira Cloud',
       target: `Projet ${spaceSlug.toUpperCase().slice(0, 6)}`,
+      targetRef: 'Board Sprint',
+      syncMode: 'Webhook',
       docs: 192,
     },
     {
       type: 'Confluence',
-      label: 'Confluence Interne',
+      nature: 'Connaissances',
+      label: `Confluence Interne · ${spaceSlug}`,
+      connector: 'Confluence',
       target: `Espace Doc · ${spaceSlug}`,
+      targetRef: 'v-courante',
+      syncMode: 'Sonde 24h',
       docs: 86,
     },
     {
       type: 'SharePoint',
-      label: 'SharePoint Gouvernance',
+      nature: 'Connaissances',
+      label: `SharePoint Gouvernance`,
+      connector: 'SharePoint',
       target: `/sites/${spaceSlug}/documents`,
+      targetRef: 'Bibliothèque',
+      syncMode: 'Sonde 24h',
       docs: 54,
+    },
+    {
+      type: 'Schéma SQL',
+      nature: 'Schémas SQL',
+      label: `PostgreSQL · ${spaceSlug}`,
+      connector: 'Introspection SQL',
+      target: `pg://db.interne/${spaceSlug.replace(/-/g, '_')}`,
+      targetRef: 'public',
+      syncMode: 'Manuel',
+      docs: 34,
     },
   ];
 
   return all.map((item, idx) => {
     const isConnected = connectedTypes.includes(item.type);
+    const isPausedGit =
+      Boolean(options?.pausedGit) && item.type === 'Dépôt Git' && isConnected;
     return {
       id: `src-${spaceSlug}-${idx}`,
       type: item.type,
+      nature: item.nature,
       label: item.label,
+      connector: isConnected ? item.connector : undefined,
       target: item.target,
+      targetRef: isConnected ? item.targetRef : undefined,
+      syncMode: item.syncMode,
+      freshnessStatus: !isConnected
+        ? 'Non connecté'
+        : isPausedGit
+          ? 'En pause'
+          : 'À jour',
+      freshnessDetail: !isConnected
+        ? undefined
+        : isPausedGit
+          ? 'En pause — Renouvellement requis'
+          : 'Empreinte vérifiée',
+      referentStatus: isPausedGit ? 'renewal_required' : 'ok',
+      gitNexusStatus: !item.supportsGitNexus
+        ? 'N/A'
+        : !isConnected
+          ? 'N/A'
+          : isPausedGit
+            ? 'En pause'
+            : 'Indexé',
+      gitNexusDetail: !item.supportsGitNexus
+        ? undefined
+        : isPausedGit
+          ? 'Jeton responsable à renouveler · Compte de service'
+          : isConnected
+            ? 'AST & Graphe synchronisés · Compte de service'
+            : undefined,
       connected: isConnected,
-      lastSync: isConnected ? 'Il y a 14 min' : undefined,
+      lastSync: isConnected
+        ? isPausedGit
+          ? '12/12/2026, 21:20'
+          : 'Il y a 14 min'
+        : undefined,
       documentsCount: isConnected ? item.docs : 0,
     };
   });
@@ -276,7 +428,9 @@ export const INITIAL_SPACES: Space[] = [
     billingTeam: 'Équipe Produit Alpha',
     description: 'Parcours web clients B2B, facturation libre-service et gestion des comptes partenaires.',
     activePackIds: ['pack-sdlc', 'pack-documentation'],
-    sources: createDefaultSources(['Dépôt Git', 'Confluence'], 'portail-client'),
+    sources: createDefaultSources(['Dépôt Git', 'Confluence'], 'portail-client', {
+      pausedGit: true,
+    }),
     members: [
       {
         id: 'm-cl',
@@ -564,7 +718,8 @@ export const INITIAL_GLOSSARY: GlossaryTerm[] = [
     term: 'Compte Partenaire B2B',
     definition:
       'Entité cliente disposant d’un contrat cadre multi-utilisateurs avec facturation consolidée et délégation d’administration sur le Portail Client.',
-    scope: 'Organisation',
+    scope: 'Direction',
+    directionName: 'Direction Produit & Ingénierie',
     level: 'L2',
     updatedAt: '19 nov. 2026',
   },
@@ -574,6 +729,7 @@ export const INITIAL_GLOSSARY: GlossaryTerm[] = [
     definition:
       'Temps de réponse au 95e centile inférieur ou égal à 250 ms sur l’ensemble des appels de consultation de factures en production.',
     scope: 'Équipe',
+    directionName: 'Direction Produit & Ingénierie',
     teamName: 'Équipe Produit Alpha',
     level: 'L3',
     updatedAt: '21 nov. 2026',
@@ -585,6 +741,7 @@ export const INITIAL_GLOSSARY: GlossaryTerm[] = [
       'Jeton de pagination chiffré et horodaté utilisé par l’API /v2/factures afin d’empêcher toute altération des paramètres de parcours.',
     scope: 'Espace',
     spaceId: 'space-portail-client',
+    directionName: 'Direction Produit & Ingénierie',
     teamName: 'Équipe Produit Alpha',
     level: 'L4',
     updatedAt: 'Aujourd’hui',
@@ -595,6 +752,7 @@ export const INITIAL_GLOSSARY: GlossaryTerm[] = [
     definition:
       'Application serveur authentifiée auprès du Socle IAM au moyen d’une clé privée ou d’un certificat mTLS à rotation trimestrielle.',
     scope: 'Équipe',
+    directionName: 'Direction Produit & Ingénierie',
     teamName: 'BU Ingénierie',
     level: 'L3',
     updatedAt: '15 nov. 2026',
@@ -606,6 +764,7 @@ export const INITIAL_GLOSSARY: GlossaryTerm[] = [
       'Nombre minimal de 10 répondants requis avant toute restitution agrégée d’une enquête interne collaborateur.',
     scope: 'Espace',
     spaceId: 'space-rh-france',
+    directionName: 'Direction Ressources Humaines',
     teamName: 'RH — BU France',
     level: 'L4',
     updatedAt: '18 nov. 2026',
@@ -628,8 +787,14 @@ export const INITIAL_PROMOTION_QUEUE: GlossaryPromotionRequest[] = [
     term: 'Curseur opaque signé',
     definition:
       'Jeton de pagination chiffré et horodaté utilisé par l’API /v2/factures afin d’empêcher toute altération des paramètres de parcours.',
+    sourceLevel: 'L4',
+    targetLevel: 'L3',
+    sourceScopeLabel: 'Portail Client',
+    targetScopeLabel: 'Équipe Produit Alpha',
     sourceSpaceName: 'Portail Client',
     sourceTeamName: 'Équipe Produit Alpha',
+    targetTeamName: 'Équipe Produit Alpha',
+    targetDirectionName: 'Direction Produit & Ingénierie',
     proposedBy: 'Thomas Mercier',
     proposedAt: 'Aujourd’hui · 09:45',
     status: 'En attente',
@@ -639,8 +804,14 @@ export const INITIAL_PROMOTION_QUEUE: GlossaryPromotionRequest[] = [
     term: 'Seuil k-anonymat RH',
     definition:
       'Nombre minimal de 10 répondants requis avant toute restitution agrégée d’une enquête interne collaborateur.',
+    sourceLevel: 'L4',
+    targetLevel: 'L3',
+    sourceScopeLabel: 'RH — BU France',
+    targetScopeLabel: 'RH — BU France',
     sourceSpaceName: 'RH — BU France',
     sourceTeamName: 'RH — BU France',
+    targetTeamName: 'RH — BU France',
+    targetDirectionName: 'Direction Ressources Humaines',
     proposedBy: 'Claire Moreau',
     proposedAt: 'Hier · 15:10',
     status: 'En attente',
@@ -667,6 +838,7 @@ export const INITIAL_THREADS: ChatThread[] = [
         sender: 'assistant',
         agentSlug: 'architecte-api',
         timestamp: '09:19',
+        thinkingSeconds: 2,
         content:
           'Le passage au curseur opaque signé sur `/v2/factures` répond directement à votre objectif de SLA Facturation P95 sans imposer de migration immédiate aux partenaires existants.\n\nPoints d’attention identifiés :\n1. **Compatibilité ascendante** : conserver `/v1/factures` en mode déprécié pendant 6 mois avec en-tête `Sunset`.\n2. **Expiration des curseurs** : prévoir une durée de validité de 24 h et un code d’erreur explicite `410 Gone` si le curseur expire.\n3. **SDK client** : exposer un itérateur asynchrone pour masquer la gestion du jeton aux intégrateurs.\n\nSouhaitez-vous formaliser ces arbitrages dans une revue d’architecture complète ?',
         citations: [
@@ -705,6 +877,7 @@ export const INITIAL_THREADS: ChatThread[] = [
         id: 'msg-4',
         sender: 'assistant',
         timestamp: '16:05',
+        thinkingSeconds: 1,
         content:
           'Voici la synthèse prête pour l’équipe support (version 3.8) :\n- **Réinitialisation MFA autonome** : les utilisateurs peuvent désormais régénérer leur second facteur sans ouvrir de ticket.\n- **Export CSV multi-entités** : téléchargement consolidé disponible pour les administrateurs de Comptes Partenaires B2B.\n- **Correctif d’affichage PDF** : les avoirs négatifs affichent désormais la devise correctement alignée.',
         citations: [
@@ -740,6 +913,7 @@ export const INITIAL_THREADS: ChatThread[] = [
         sender: 'assistant',
         agentSlug: 'analyste-risques',
         timestamp: '08:05',
+        thinkingSeconds: 2,
         content:
           'Trois clients confidentiels OIDC dépassent la fenêtre de 90 jours sans émission de jeton :\n- `svc-reporting-legacy` (inactif depuis 112 jours)\n- `svc-sync-staging` (inactif depuis 98 jours)\n- `svc-export-2024` (inactif depuis 94 jours)\n\nUn jalon de validation humaine a été préparé dans **Revues** avant exécution de la révocation.',
         citations: [
@@ -773,6 +947,7 @@ export const INITIAL_THREADS: ChatThread[] = [
         id: 'msg-8',
         sender: 'assistant',
         timestamp: '14:11',
+        thinkingSeconds: 1,
         content:
           'Proposition d’ordre du jour (45 min) :\n1. **00–10 min** : Retour sur la latence `/v2/factures` et arbitrage ADR-042.\n2. **10–25 min** : Harmonisation des durées de rétention entre Portail Client et Socle IAM.\n3. **25–35 min** : Revue des packs activés par équipe et besoins en connecteurs.\n4. **35–45 min** : Décisions, responsables et échéances T1.',
       },
@@ -810,9 +985,310 @@ export const INITIAL_ORG_TEAMS: OrgTeam[] = [
   },
 ];
 
+export const INITIAL_ORG_UNITS: OrgUnit[] = [
+  {
+    id: 'unit-horizon',
+    name: 'Groupe Horizon',
+    slug: 'horizon',
+    kind: 'Direction / BU',
+    parentId: null,
+    membersCount: 36,
+    spacesCount: 0,
+    finopsActive: true,
+  },
+  {
+    id: 'unit-tech',
+    name: 'Direction Produit & Ingénierie',
+    slug: 'dir-produit-ing',
+    kind: 'Pôle / Sous-BU',
+    parentId: 'unit-horizon',
+    leadName: 'Nicolas Renaud',
+    leadEmail: 'nicolas.renaud@groupe-horizon.fr',
+    membersCount: 29,
+    spacesCount: 0,
+    finopsActive: true,
+  },
+  {
+    id: 'unit-alpha',
+    name: 'Équipe Produit Alpha',
+    slug: 'produit-alpha',
+    kind: 'ÉQUIPE',
+    parentId: 'unit-tech',
+    leadName: 'Camille Laurent',
+    leadEmail: 'camille.laurent@groupe-horizon.fr',
+    membersCount: 11,
+    spacesCount: 1,
+    finopsActive: true,
+    billingTeamName: 'Équipe Produit Alpha',
+  },
+  {
+    id: 'unit-ing',
+    name: 'BU Ingénierie',
+    slug: 'bu-ingenierie',
+    kind: 'ÉQUIPE',
+    parentId: 'unit-tech',
+    leadName: 'Nicolas Renaud',
+    leadEmail: 'nicolas.renaud@groupe-horizon.fr',
+    membersCount: 18,
+    spacesCount: 1,
+    finopsActive: true,
+    billingTeamName: 'BU Ingénierie',
+  },
+  {
+    id: 'unit-rh-dir',
+    name: 'Direction Ressources Humaines',
+    slug: 'dir-rh',
+    kind: 'Pôle / Sous-BU',
+    parentId: 'unit-horizon',
+    leadName: 'Claire Moreau',
+    leadEmail: 'claire.moreau@groupe-horizon.fr',
+    membersCount: 7,
+    spacesCount: 0,
+    finopsActive: true,
+  },
+  {
+    id: 'unit-rh-france',
+    name: 'RH — BU France',
+    slug: 'rh-france',
+    kind: 'ÉQUIPE',
+    parentId: 'unit-rh-dir',
+    leadName: 'Claire Moreau',
+    leadEmail: 'claire.moreau@groupe-horizon.fr',
+    membersCount: 7,
+    spacesCount: 1,
+    finopsActive: true,
+    billingTeamName: 'RH — BU France',
+  },
+];
+
+export const INITIAL_PLATFORM_ACCOUNTS: PlatformAccount[] = [
+  {
+    id: 'acc-cl',
+    name: 'Camille Laurent',
+    email: 'camille.laurent@groupe-horizon.fr',
+    status: 'Actif',
+    roles: ['Administrateur Plateforme', 'Responsable Sécurité (SecOps)'],
+    attachmentLabel: 'Équipe dirigée : Équipe Produit Alpha',
+  },
+  {
+    id: 'acc-nr',
+    name: 'Nicolas Renaud',
+    email: 'nicolas.renaud@groupe-horizon.fr',
+    status: 'Actif',
+    roles: ['Responsable de Direction (BU)'],
+    attachmentLabel: 'Direction (BU) : Direction Produit & Ingénierie',
+  },
+  {
+    id: 'acc-cm',
+    name: 'Claire Moreau',
+    email: 'claire.moreau@groupe-horizon.fr',
+    status: 'Actif',
+    roles: ["Responsable d'Équipe"],
+    attachmentLabel: 'Équipe dirigée : RH — BU France',
+  },
+  {
+    id: 'acc-tm',
+    name: 'Thomas Mercier',
+    email: 'thomas.mercier@groupe-horizon.fr',
+    status: 'Actif',
+    roles: ['Contributeur'],
+    attachmentLabel: 'Équipe : Équipe Produit Alpha',
+  },
+  {
+    id: 'acc-sg',
+    name: 'Sofia Garnier',
+    email: 'sofia.garnier@groupe-horizon.fr',
+    status: 'Actif',
+    roles: ['Contributeur'],
+    attachmentLabel: 'Équipe : BU Ingénierie',
+  },
+];
+
+export const INITIAL_SECOPS_EXCEPTIONS: SecOpsException[] = [
+  {
+    id: 'sec-1',
+    scopeName: 'RH — BU France',
+    ruleType: 'Isolation de périmètre',
+    summary: 'Cloisonnement strict des dossiers collaborateurs et interdiction d’indexation inter-espaces.',
+    owner: 'Camille Laurent',
+    expiresAt: 'Permanent',
+  },
+  {
+    id: 'sec-2',
+    scopeName: 'Socle API & IAM',
+    ruleType: 'Restriction d’action',
+    summary: 'Double validation SecOps exigée avant toute révocation de jeton OIDC de production.',
+    owner: 'Camille Laurent',
+    expiresAt: '30/06/2027',
+  },
+  {
+    id: 'sec-3',
+    scopeName: 'Portail Client',
+    ruleType: 'Dérogation ciblée',
+    summary: 'Accès lecture AST GitNexus étendu au dépôt partenaire openapi-contracts.',
+    owner: 'Nicolas Renaud',
+    expiresAt: '31/03/2027',
+  },
+  {
+    id: 'sec-4',
+    scopeName: 'Mon espace personnel',
+    ruleType: 'Isolation de périmètre',
+    summary: 'Exclusion automatique des consolidations FinOps et des promotions L4 → L3.',
+    owner: 'Système ORCIA',
+    expiresAt: 'Permanent',
+  },
+];
+
+export const PLATFORM_ROLES_MATRIX = [
+  {
+    role: 'Administrateur Plateforme',
+    scope: 'Plateforme entière',
+    permissions: 'Comptes, authentification SSO, modèles IA, connecteurs MCP, registre global des packs',
+  },
+  {
+    role: 'Responsable Sécurité (SecOps)',
+    scope: 'Transverse',
+    permissions: 'Exceptions d’isolation de périmètre, audit des accès, dérogations ciblées',
+  },
+  {
+    role: 'Responsable de Direction (BU)',
+    scope: 'Direction / Sous-BU',
+    permissions: 'Pilotage structure, budgets FinOps de direction, validation glossaire L2/L3',
+  },
+  {
+    role: "Responsable d'Équipe",
+    scope: 'Équipe & Espaces',
+    permissions: 'Activation des packs, connexion des sources, arbitrage des revues et promotions L4 → L3',
+  },
+  {
+    role: 'Référent Glossaire',
+    scope: 'Équipe / Direction',
+    permissions: 'Validation et curation terminologique du référentiel métier',
+  },
+  {
+    role: 'Contributeur',
+    scope: 'Espaces membres',
+    permissions: 'Mon Assistant, lancement de processus publiés, consultation livrables et propositions glossaire',
+  },
+  {
+    role: 'Observateur / Auditeur',
+    scope: 'Lecture seule',
+    permissions: 'Consultation des journaux d’exécution, livrables validés et métriques FinOps',
+  },
+];
+
 export function canManageSpace(role: UserRole, space: Space): boolean {
   if (space.isPersonal) return true;
   return role === 'Administrateur de plateforme' || role === "Responsable d'Équipe";
+}
+
+export interface GlossaryPromotionTarget {
+  targetLevel: GlossaryLevel;
+  targetScope: GlossaryScope;
+  targetLabel: string;
+  targetTeamName?: string;
+  targetDirectionName?: string;
+}
+
+export function getDirectionForTeam(teamName?: string | null): string | undefined {
+  if (!teamName) return undefined;
+  const teamUnit = INITIAL_ORG_UNITS.find(
+    (u) => u.billingTeamName === teamName || u.name === teamName
+  );
+  if (!teamUnit || !teamUnit.parentId) return undefined;
+  return INITIAL_ORG_UNITS.find((u) => u.id === teamUnit.parentId)?.name;
+}
+
+export function canEditGlossaryLevel(
+  role: UserRole,
+  level: GlossaryLevel,
+  isPersonalSpace = false
+): boolean {
+  if (level === 'L4') return true;
+  if (isPersonalSpace) return false;
+  if (level === 'L3') {
+    return (
+      role === 'Administrateur de plateforme' ||
+      role === "Responsable d'Équipe"
+    );
+  }
+  // L2 (Direction / Pôle) and L1 (Entreprise Global) require platform/org admin rights
+  return role === 'Administrateur de plateforme';
+}
+
+export function getGlossaryPromotionTarget(
+  term: GlossaryTerm,
+  space?: Space
+): GlossaryPromotionTarget | null {
+  if (term.level === 'L1') return null;
+
+  if (term.level === 'L4') {
+    if (space?.isPersonal) return null;
+    const team = term.teamName ?? space?.billingTeam ?? undefined;
+    if (!team) return null;
+    const dir = term.directionName ?? getDirectionForTeam(team);
+    return {
+      targetLevel: 'L3',
+      targetScope: 'Équipe',
+      targetLabel: team,
+      targetTeamName: team,
+      targetDirectionName: dir,
+    };
+  }
+
+  if (term.level === 'L3') {
+    const dir =
+      term.directionName ??
+      getDirectionForTeam(term.teamName ?? space?.billingTeam) ??
+      'Direction Produit & Ingénierie';
+    return {
+      targetLevel: 'L2',
+      targetScope: 'Direction',
+      targetLabel: dir,
+      targetDirectionName: dir,
+    };
+  }
+
+  // L2 -> L1
+  return {
+    targetLevel: 'L1',
+    targetScope: 'Organisation',
+    targetLabel: 'Entreprise (Global)',
+  };
+}
+
+export function isTermPresentAtTarget(
+  termName: string,
+  target: GlossaryPromotionTarget,
+  allTerms: GlossaryTerm[]
+): boolean {
+  const normalized = termName.trim().toLowerCase();
+  return allTerms.some((t) => {
+    if (t.term.trim().toLowerCase() !== normalized) return false;
+    if (t.level !== target.targetLevel) return false;
+    if (target.targetLevel === 'L3') {
+      return t.teamName === target.targetTeamName;
+    }
+    if (target.targetLevel === 'L2') {
+      return t.directionName === target.targetDirectionName;
+    }
+    return true;
+  });
+}
+
+export function isPromotionPendingForTarget(
+  termName: string,
+  target: GlossaryPromotionTarget,
+  queue: GlossaryPromotionRequest[]
+): boolean {
+  const normalized = termName.trim().toLowerCase();
+  return queue.some(
+    (q) =>
+      q.status === 'En attente' &&
+      q.term.trim().toLowerCase() === normalized &&
+      q.targetLevel === target.targetLevel &&
+      q.targetScopeLabel === target.targetLabel
+  );
 }
 
 export function getMissingSourcesForPack(pack: Pack, space: Space): SourceType[] {
@@ -857,18 +1333,35 @@ export function getHelpContentForRoute(route: AppRoute): ContextualHelpDoc {
         return {
           title: 'Aide — Mon Organisation',
           summary:
-            'Pilotez les équipes, le référentiel terminologique partagé (L1–L3) et la file de promotion.',
+            'Pilotez l’arborescence de vos Directions (BU), sous-BU, équipes, responsables et périmètres FinOps.',
           points: [
             {
-              heading: 'Héritage du glossaire',
-              text: 'Les termes L1–L3 validés au niveau Organisation et Équipe sont automatiquement hérités par chaque Espace.',
+              heading: 'Structure hiérarchique',
+              text: 'Créez et organisez vos Directions, pôles et équipes avec rattachement parent et responsables dédiés.',
             },
             {
-              heading: 'Promotion L4 → L3',
-              text: 'Les définitions créées localement dans un Espace peuvent être promues au référentiel partagé après validation.',
+              heading: 'Gestion des membres',
+              text: 'Consultez les membres de chaque équipe et invitez de nouveaux collaborateurs sur votre périmètre.',
             },
           ],
-          tip: 'Un terme promu améliore immédiatement la précision des réponses de l’Assistant sur tous les espaces rattachés.',
+          tip: 'Pour gérer les termes partagés et arbitrer les promotions terminologiques, ouvrez Mon Glossaire dans le menu Plateforme.',
+        };
+      case 'glossary':
+        return {
+          title: 'Aide — Mon Glossaire',
+          summary:
+            'Consultez et pilotez l’ensemble des glossaires auxquels vous avez accès (Entreprise, Directions, Équipes et Espaces).',
+          points: [
+            {
+              heading: 'Filtrage par entité de rattachement',
+              text: 'Filtrez les termes par niveau (L1–L4) ou par entité précise (Entreprise, Direction, Équipe ou Espace).',
+            },
+            {
+              heading: 'Promotion & édition sous habilitation',
+              text: 'Promouvez directement vers le niveau supérieur si vous êtes habilité, ou soumettez une demande arbitrable dans l’onglet Demandes de promotion.',
+            },
+          ],
+          tip: 'Un terme promu reste traçable sur ses différents niveaux de rattachement et enrichit immédiatement l’Assistant.',
         };
       case 'finops':
         return {
@@ -982,24 +1475,45 @@ export function getHelpContentForRoute(route: AppRoute): ContextualHelpDoc {
       };
     case 'processes':
       return {
-        title: 'Aide — Studio de Workflows & Processus',
+        title: 'Aide — Liste & Suivi des Processus',
         summary:
-          'Concevez, sécurisez et simulez des processus hybrides combinant actions fixes, actions IA et boucles de validation bornées.',
+          'Pilotez vos processus opérationnels : En cours, Publiés et Terminés (Succès, En erreur, Annulés). Les brouillons et processus désactivés sont gérés dans le Studio.',
         points: [
           {
-            heading: 'Zone d’essai bornée (1 à 10 essais)',
-            text: 'Toutes les étapes d’auto-correction sont regroupées dans un cadre unique avec budget global et deux sorties obligatoires : verte (Validé) et orange (Limite atteinte).',
+            heading: 'Suivi détaillé en lecture seule',
+            text: 'Cliquez sur n’importe quel processus pour ouvrir sa vue graphe colorée par état d’étape. Vous pouvez déplacer les blocs ou cliquer sur Auto-aligner sans modifier le processus.',
           },
           {
-            heading: 'Garde-fous anti-erreur',
-            text: 'Déconnectez la sortie orange pour vérifier le blocage de publication, ou inversez les contrôles internes pour voir le conseil FinOps.',
+            heading: 'Annulation sécurisée d’un processus en cours',
+            text: 'Un processus en cours ou en attente peut être annulé depuis la liste ou la vue détail après confirmation par saisie du texte « ANNULER ».',
           },
           {
-            heading: 'Simulation & Justifications',
-            text: 'Lancez le Scénario A ou B pour suivre chaque essai en direct et consulter les justifications en langage naturel.',
+            heading: 'Versionnement figé & Studio à la demande',
+            text: 'Une nouvelle publication dans Configuration → Studio de Processus incrémente la version (v1 → v2) sans altérer les exécutions déjà en cours ou terminées.',
           },
         ],
-        tip: 'Cliquez sur un nœud ou sur l’en-tête de la Zone d’essai pour modifier ses règles dans l’inspecteur à droite.',
+        tip: 'Dans le menu de gauche, la pastille chiffrée indique les processus en attente et le point bleu signale un changement d’état survenu depuis votre dernière visite.',
+      };
+    case 'process-studio':
+      return {
+        title: 'Aide — Studio de Processus',
+        summary:
+          'Gérez le cycle de vie complet de vos processus : Publiés, Brouillons et Désactivés, puis concevez vos flux sur le canevas.',
+        points: [
+          {
+            heading: 'Catalogue Publiés / Brouillons / Désactivés',
+            text: 'Le Studio s’ouvre sur la liste de tous vos processus classés par statut. Cliquez sur un processus pour l’éditer ou sur « Nouveau processus » pour créer un brouillon.',
+          },
+          {
+            heading: 'Désactivation réservée au Studio',
+            text: 'Seul le Studio permet de désactiver ou réactiver un processus. Un processus désactivé disparaît de Travail → Processus sans interrompre les exécutions déjà en cours.',
+          },
+          {
+            heading: 'Sauvegarder vs Publier',
+            text: '« Sauvegarder » enregistre le brouillon sans impacter la production. « Publier » incrémente la version et la rend disponible aux prochains déclenchements.',
+          },
+        ],
+        tip: 'Cliquez sur les icônes crayon à côté du titre ou de la description dans l’éditeur pour les modifier.',
       };
     case 'sources':
       return {
@@ -1048,18 +1562,18 @@ export function getHelpContentForRoute(route: AppRoute): ContextualHelpDoc {
       return {
         title: 'Aide — Glossaire de l’espace',
         summary:
-          'Consultez les définitions héritées (Organisation, Équipe) et enrichissez le vocabulaire local (Espace).',
+          'Gérez les termes et règles métier propres à cet espace (L4) et proposez-les à l’équipe supérieure si besoin.',
         points: [
           {
-            heading: 'Héritage propre',
-            text: 'Dans Mon espace personnel, seul l’héritage Organisation et vos termes personnels apparaissent (jamais de libellé d’équipe vide).',
+            heading: 'Périmètre dédié à l’espace',
+            text: 'Cet écran recense uniquement le vocabulaire rattaché à cet espace. Retrouvez tous vos glossaires consolidés dans Plateforme › Mon Glossaire.',
           },
           {
-            heading: 'Promotion vers l’Organisation',
-            text: 'Proposez un terme local vers le niveau L3 pour le partager avec le reste de votre équipe.',
+            heading: 'Promotion vers le niveau supérieur',
+            text: 'Si un terme n’existe pas encore au niveau Équipe (L3), promouvez-le directement (si habilité) ou transmettez une demande de promotion.',
           },
         ],
-        tip: 'Les termes du glossaire sont cités automatiquement dans les réponses de l’Assistant.',
+        tip: 'Les termes définis ici complètent automatiquement le contexte de Mon Assistant dans cet espace.',
       };
     case 'settings':
       return {

@@ -11,7 +11,9 @@ import {
   ChatMessage,
   ChatThread,
   Deliverable,
+  GlossaryLevel,
   GlossaryPromotionRequest,
+  GlossaryScope,
   GlossaryTerm,
   Pack,
   PlatformSection,
@@ -21,12 +23,16 @@ import {
   ReviewGate,
   Space,
   SpaceSection,
+  SpaceSource,
   ToastItem,
   UserRole,
 } from './types';
 import {
+  canEditGlossaryLevel,
   createDefaultSources,
   CURRENT_USER,
+  getDirectionForTeam,
+  getGlossaryPromotionTarget,
   INITIAL_AGENTS,
   INITIAL_DELIVERABLES,
   INITIAL_GLOSSARY,
@@ -39,6 +45,8 @@ import {
   INITIAL_RUNS,
   INITIAL_SPACES,
   INITIAL_THREADS,
+  isPromotionPendingForTarget,
+  isTermPresentAtTarget,
 } from './data/mockData';
 import { TopBar } from './components/TopBar';
 import { Sidebar } from './components/Sidebar';
@@ -55,6 +63,10 @@ import {
   ProcessesViewTab,
 } from './components/views/ProcessesView';
 import {
+  StudioViewMode,
+  WorkflowStudioView,
+} from './components/views/WorkflowStudioView';
+import {
   DeliverablesView,
   GlossaryView,
   ReviewsView,
@@ -67,6 +79,23 @@ import {
   HelpPlatformView,
   OrganizationView,
 } from './components/views/PlatformViews';
+import {
+  PlatformGlossaryAddPayload,
+  PlatformGlossaryView,
+} from './components/views/PlatformGlossaryView';
+import {
+  ProcessExecutionInstance,
+  ProcessLaunchPayload,
+  StudioProcessDefinition,
+  WorkflowEdge,
+  WorkflowNode,
+} from './types/workflowStudio';
+import {
+  createExecutionFromPublishedProcess,
+  formatNowDateTime,
+  INITIAL_PROCESS_EXECUTIONS,
+  INITIAL_STUDIO_PROCESS_DEFINITIONS,
+} from './data/processCatalogData';
 
 export function App() {
   // Core Navigation & Role State
@@ -132,7 +161,19 @@ export function App() {
   );
   const [assistantDraft, setAssistantDraft] = useState('');
   const [processesInitialTab, setProcessesInitialTab] =
-    useState<ProcessesViewTab>('studio');
+    useState<ProcessesViewTab>('active');
+  const [processDefinitions, setProcessDefinitions] = useState<
+    StudioProcessDefinition[]
+  >(INITIAL_STUDIO_PROCESS_DEFINITIONS);
+  const [processExecutions, setProcessExecutions] = useState<
+    ProcessExecutionInstance[]
+  >(INITIAL_PROCESS_EXECUTIONS);
+  const [studioSelectedProcessId, setStudioSelectedProcessId] = useState<
+    string | null
+  >(INITIAL_STUDIO_PROCESS_DEFINITIONS[0]?.id ?? null);
+  const [studioViewMode, setStudioViewMode] = useState<StudioViewMode>('list');
+  const [hasUnreadProcessStateChange, setHasUnreadProcessStateChange] =
+    useState<boolean>(true);
 
   // Role-scoped Onboarding State
   const [dismissedOnboardingByRole, setDismissedOnboardingByRole] = useState<
@@ -219,6 +260,18 @@ export function App() {
     return counts;
   }, [reviews]);
 
+  const pendingProcessesCount = useMemo(
+    () => processExecutions.filter((ex) => ex.status === 'En attente').length,
+    [processExecutions]
+  );
+
+  // Clear the blue unread dot once the user visits Travail -> Processus
+  useEffect(() => {
+    if (route.mode === 'space' && route.section === 'processes') {
+      setHasUnreadProcessStateChange(false);
+    }
+  }, [route]);
+
   // Navigation Handlers
   const handleNavigatePlatform = useCallback((section: PlatformSection) => {
     setRoute({ mode: 'platform', section });
@@ -229,7 +282,10 @@ export function App() {
       setAssistantDraft('');
       const spaceThreads = threads.filter((t) => t.spaceId === spaceId);
       setActiveThreadId(spaceThreads[0]?.id ?? null);
-      setProcessesInitialTab(section === 'processes' ? 'studio' : 'studio');
+      setProcessesInitialTab('active');
+      if (section === 'process-studio') {
+        setStudioViewMode('list');
+      }
       setRoute({ mode: 'space', spaceId, section });
     },
     [threads]
@@ -243,7 +299,10 @@ export function App() {
       setAssistantDraft('');
       const targetThreads = threads.filter((t) => t.spaceId === targetSpaceId);
       setActiveThreadId(targetThreads[0]?.id ?? null);
-      setProcessesInitialTab('studio');
+      setProcessesInitialTab('active');
+      if (currentSection === 'process-studio') {
+        setStudioViewMode('list');
+      }
       setRoute({ mode: 'space', spaceId: targetSpaceId, section: currentSection });
     },
     [route, threads]
@@ -253,7 +312,10 @@ export function App() {
     (section: SpaceSection) => {
       if (route.mode !== 'space') return;
       if (section === 'processes') {
-        setProcessesInitialTab('studio');
+        setProcessesInitialTab('active');
+      }
+      if (section === 'process-studio') {
+        setStudioViewMode('list');
       }
       setRoute({ mode: 'space', spaceId: route.spaceId, section });
     },
@@ -373,6 +435,19 @@ export function App() {
               return {
                 ...src,
                 connected: nowConnected,
+                freshnessStatus: nowConnected ? 'À jour' : 'Non connecté',
+                freshnessDetail: nowConnected ? 'Empreinte vérifiée' : undefined,
+                referentStatus: 'ok',
+                gitNexusStatus:
+                  src.type === 'Dépôt Git'
+                    ? nowConnected
+                      ? 'Indexé'
+                      : 'N/A'
+                    : src.gitNexusStatus,
+                gitNexusDetail:
+                  src.type === 'Dépôt Git' && nowConnected
+                    ? 'AST & Graphe synchronisés · Compte de service'
+                    : src.gitNexusDetail,
                 lastSync: nowConnected ? 'À l’instant' : undefined,
                 documentsCount: nowConnected
                   ? src.documentsCount || 128
@@ -393,6 +468,118 @@ export function App() {
     [pushToast]
   );
 
+  const handleSyncSource = useCallback(
+    (spaceId: string, sourceId: string) => {
+      let label = '';
+      setSpaces((prev) =>
+        prev.map((sp) => {
+          if (sp.id !== spaceId) return sp;
+          return {
+            ...sp,
+            sources: sp.sources.map((src) => {
+              if (src.id !== sourceId) return src;
+              label = src.type;
+              return {
+                ...src,
+                connected: true,
+                freshnessStatus: 'À jour',
+                freshnessDetail: 'Empreinte vérifiée',
+                referentStatus: 'ok',
+                gitNexusStatus:
+                  src.type === 'Dépôt Git' ? 'Indexé' : src.gitNexusStatus,
+                gitNexusDetail:
+                  src.type === 'Dépôt Git'
+                    ? 'AST & Graphe synchronisés · Compte de service'
+                    : src.gitNexusDetail,
+                lastSync: 'À l’instant',
+                documentsCount: src.documentsCount || 128,
+              };
+            }),
+          };
+        })
+      );
+      pushToast(`Synchronisation terminée pour « ${label} ».`, 'success');
+    },
+    [pushToast]
+  );
+
+  const handleRenewSourceReferent = useCallback(
+    (spaceId: string, sourceId: string) => {
+      let label = '';
+      setSpaces((prev) =>
+        prev.map((sp) => {
+          if (sp.id !== spaceId) return sp;
+          return {
+            ...sp,
+            sources: sp.sources.map((src) => {
+              if (src.id !== sourceId) return src;
+              label = src.type;
+              return {
+                ...src,
+                referentStatus: 'ok',
+                freshnessStatus: 'À jour',
+                freshnessDetail: 'Empreinte vérifiée',
+                gitNexusStatus:
+                  src.type === 'Dépôt Git' ? 'Indexé' : src.gitNexusStatus,
+                gitNexusDetail:
+                  src.type === 'Dépôt Git'
+                    ? 'AST & Graphe synchronisés · Compte de service'
+                    : src.gitNexusDetail,
+                lastSync: 'À l’instant',
+              };
+            }),
+          };
+        })
+      );
+      pushToast(
+        `Référent et jeton renouvelés pour « ${label} » — synchronisation reprise.`,
+        'success'
+      );
+    },
+    [pushToast]
+  );
+
+  const handleAttachSource = useCallback(
+    (spaceId: string, source: Omit<SpaceSource, 'id'>) => {
+      const created: SpaceSource = {
+        ...source,
+        id: `src-custom-${Date.now()}`,
+      };
+      setSpaces((prev) =>
+        prev.map((sp) =>
+          sp.id === spaceId
+            ? { ...sp, sources: [created, ...sp.sources] }
+            : sp
+        )
+      );
+      pushToast(`Source « ${source.label} » rattachée à l’espace.`, 'success');
+    },
+    [pushToast]
+  );
+
+  const handleUpdateSource = useCallback(
+    (
+      spaceId: string,
+      sourceId: string,
+      updates: Pick<SpaceSource, 'label' | 'target' | 'targetRef' | 'syncMode'>
+    ) => {
+      setSpaces((prev) =>
+        prev.map((sp) =>
+          sp.id === spaceId
+            ? {
+                ...sp,
+                sources: sp.sources.map((s) =>
+                  s.id === sourceId ? { ...s, ...updates } : s
+                ),
+              }
+            : sp
+        )
+      );
+      pushToast('Paramètres de la source enregistrés.', 'success');
+    },
+    [pushToast]
+  );
+
   // Use Agent in Assistant -> navigates to Space Assistant, starts NEW thread, prefills `@slug `
   const handleUseAgentInAssistant = useCallback(
     (spaceId: string, agent: Agent) => {
@@ -408,6 +595,15 @@ export function App() {
     setActiveThreadId(null);
     setAssistantDraft('');
   }, []);
+
+  const handleDeleteThread = useCallback(
+    (threadId: string) => {
+      setThreads((prev) => prev.filter((t) => t.id !== threadId));
+      setActiveThreadId((curr) => (curr === threadId ? null : curr));
+      pushToast('Conversation supprimée de l’historique.', 'info');
+    },
+    [pushToast]
+  );
 
   // Assistant: Send Message (appends to active thread or creates a new thread)
   const handleSendMessage = useCallback(
@@ -587,6 +783,9 @@ export function App() {
               : run
           )
         );
+        if (route.mode !== 'space' || route.section !== 'processes') {
+          setHasUnreadProcessStateChange(true);
+        }
       }
       pushToast(
         decision === 'Approuvée'
@@ -595,92 +794,359 @@ export function App() {
         decision === 'Approuvée' ? 'success' : 'info'
       );
     },
-    [reviews, pushToast]
+    [reviews, route, pushToast]
   );
 
   // Glossary Handlers
   const handleAddGlossaryTerm = useCallback(
-    (spaceId: string, term: string, definition: string) => {
+    (
+      spaceId: string,
+      term: string,
+      definition: string,
+      level: GlossaryLevel = 'L4'
+    ) => {
       const sp = spaces.find((s) => s.id === spaceId);
+      const isPersonal = sp?.isPersonal ?? false;
+      if (!canEditGlossaryLevel(role, level, isPersonal)) {
+        pushToast(
+          `Vous n’avez pas l’habilitation requise pour créer un terme au niveau ${level}.`,
+          'warning'
+        );
+        return;
+      }
+
+      const directionName = getDirectionForTeam(sp?.billingTeam);
+      const scope: GlossaryScope =
+        level === 'L1'
+          ? 'Organisation'
+          : level === 'L2'
+            ? 'Direction'
+            : level === 'L3'
+              ? 'Équipe'
+              : 'Espace';
+
+      const normalized = term.trim().toLowerCase();
+      const duplicate = glossary.some((t) => {
+        if (t.term.trim().toLowerCase() !== normalized || t.level !== level) {
+          return false;
+        }
+        if (level === 'L4') return t.spaceId === spaceId;
+        if (level === 'L3') return t.teamName === sp?.billingTeam;
+        if (level === 'L2') return t.directionName === directionName;
+        return true;
+      });
+      if (duplicate) {
+        pushToast(
+          `Le terme « ${term} » existe déjà au niveau ${level}.`,
+          'info'
+        );
+        return;
+      }
+
       const newTerm: GlossaryTerm = {
         id: `gl-${Date.now()}`,
         term,
         definition,
-        scope: 'Espace',
-        spaceId,
-        teamName: sp?.billingTeam ?? undefined,
-        level: 'L4',
+        scope,
+        spaceId: level === 'L4' ? spaceId : undefined,
+        teamName:
+          level === 'L4' || level === 'L3'
+            ? (sp?.billingTeam ?? undefined)
+            : undefined,
+        directionName:
+          level === 'L4' || level === 'L3' || level === 'L2'
+            ? (directionName ?? 'Direction Produit & Ingénierie')
+            : undefined,
+        level,
         updatedAt: 'À l’instant',
       };
       setGlossary((prev) => [newTerm, ...prev]);
-      pushToast(`Terme « ${term} » ajouté au glossaire de l’espace.`, 'success');
+      const levelLabel =
+        level === 'L1'
+          ? 'Entreprise (L1)'
+          : level === 'L2'
+            ? `Direction (${newTerm.directionName})`
+            : level === 'L3'
+              ? `Équipe (${newTerm.teamName})`
+              : 'cet espace (L4)';
+      pushToast(`Terme « ${term} » ajouté au niveau ${levelLabel}.`, 'success');
     },
-    [spaces, pushToast]
+    [spaces, role, glossary, pushToast]
+  );
+
+  const handleAddPlatformGlossaryTerm = useCallback(
+    (payload: PlatformGlossaryAddPayload) => {
+      const sp = payload.spaceId
+        ? spaces.find((s) => s.id === payload.spaceId)
+        : undefined;
+      const isPersonal = sp?.isPersonal ?? false;
+      if (!canEditGlossaryLevel(role, payload.level, isPersonal)) {
+        pushToast(
+          `Vous n’avez pas l’habilitation requise pour créer un terme au niveau ${payload.level}.`,
+          'warning'
+        );
+        return;
+      }
+
+      const resolvedTeam =
+        payload.level === 'L4'
+          ? (sp?.billingTeam ?? undefined)
+          : payload.level === 'L3'
+            ? payload.teamName
+            : undefined;
+      const resolvedDirection =
+        payload.level === 'L2'
+          ? payload.directionName
+          : payload.level === 'L3' || payload.level === 'L4'
+            ? (payload.directionName ?? getDirectionForTeam(resolvedTeam))
+            : undefined;
+      const scope: GlossaryScope =
+        payload.level === 'L1'
+          ? 'Organisation'
+          : payload.level === 'L2'
+            ? 'Direction'
+            : payload.level === 'L3'
+              ? 'Équipe'
+              : 'Espace';
+
+      const normalized = payload.term.trim().toLowerCase();
+      const duplicate = glossary.some((t) => {
+        if (
+          t.term.trim().toLowerCase() !== normalized ||
+          t.level !== payload.level
+        ) {
+          return false;
+        }
+        if (payload.level === 'L4') return t.spaceId === payload.spaceId;
+        if (payload.level === 'L3') return t.teamName === resolvedTeam;
+        if (payload.level === 'L2') return t.directionName === resolvedDirection;
+        return true;
+      });
+      if (duplicate) {
+        pushToast(
+          `Le terme « ${payload.term} » existe déjà sur cette entité.`,
+          'info'
+        );
+        return;
+      }
+
+      const newTerm: GlossaryTerm = {
+        id: `gl-${Date.now()}`,
+        term: payload.term.trim(),
+        definition: payload.definition.trim(),
+        scope,
+        spaceId: payload.level === 'L4' ? payload.spaceId : undefined,
+        teamName: resolvedTeam,
+        directionName: resolvedDirection,
+        level: payload.level,
+        updatedAt: 'À l’instant',
+      };
+      setGlossary((prev) => [newTerm, ...prev]);
+
+      const entityLabel =
+        payload.level === 'L1'
+          ? 'Entreprise (L1)'
+          : payload.level === 'L2'
+            ? `Direction · ${resolvedDirection}`
+            : payload.level === 'L3'
+              ? `Équipe · ${resolvedTeam}`
+              : `Espace · ${sp?.name ?? 'Espace'}`;
+      pushToast(`Terme « ${newTerm.term} » ajouté (${entityLabel}).`, 'success');
+    },
+    [spaces, role, glossary, pushToast]
+  );
+
+  const handleUpdateGlossaryTerm = useCallback(
+    (termId: string, updates: { term: string; definition: string }) => {
+      const existing = glossary.find((t) => t.id === termId);
+      if (!existing) return;
+      const termSpace = existing.spaceId
+        ? spaces.find((s) => s.id === existing.spaceId)
+        : undefined;
+      if (!canEditGlossaryLevel(role, existing.level, termSpace?.isPersonal ?? false)) {
+        pushToast(
+          `Vous n’avez pas l’habilitation pour modifier un terme de niveau ${existing.level}.`,
+          'warning'
+        );
+        return;
+      }
+      setGlossary((prev) =>
+        prev.map((t) =>
+          t.id === termId
+            ? {
+                ...t,
+                term: updates.term.trim(),
+                definition: updates.definition.trim(),
+                updatedAt: 'À l’instant',
+              }
+            : t
+        )
+      );
+      pushToast(`Terme « ${updates.term.trim()} » mis à jour.`, 'success');
+    },
+    [glossary, spaces, role, pushToast]
   );
 
   const handlePromoteGlossaryTerm = useCallback(
-    (term: GlossaryTerm, space: Space) => {
-      if (space.isPersonal || !space.billingTeam) return;
-      const alreadyQueued = promotionQueue.some(
-        (p) => p.term === term.term && p.status === 'En attente'
-      );
-      if (alreadyQueued) {
-        pushToast('Ce terme est déjà dans la file de promotion L4 → L3.', 'info');
+    (term: GlossaryTerm, space?: Space) => {
+      const target = getGlossaryPromotionTarget(term, space);
+      if (!target) return;
+
+      if (isTermPresentAtTarget(term.term, target, glossary)) {
+        pushToast(
+          `« ${term.term} » est déjà présent au niveau supérieur (${target.targetLevel}).`,
+          'info'
+        );
         return;
       }
+
+      const canPromoteDirectly = canEditGlossaryLevel(role, target.targetLevel);
+
+      if (canPromoteDirectly) {
+        const promotedTerm: GlossaryTerm = {
+          id: `gl-${target.targetLevel.toLowerCase()}-${Date.now()}`,
+          term: term.term,
+          definition: term.definition,
+          scope: target.targetScope,
+          teamName: target.targetTeamName,
+          directionName: target.targetDirectionName,
+          level: target.targetLevel,
+          updatedAt: 'À l’instant',
+        };
+        setGlossary((prev) => [promotedTerm, ...prev]);
+
+        // Also resolve any pending promotion request for the same term & target
+        setPromotionQueue((prev) =>
+          prev.map((req) =>
+            req.status === 'En attente' &&
+            req.term.trim().toLowerCase() === term.term.trim().toLowerCase() &&
+            req.targetLevel === target.targetLevel &&
+            req.targetScopeLabel === target.targetLabel
+              ? { ...req, status: 'Promu' }
+              : req
+          )
+        );
+
+        if (target.targetLevel === 'L3') {
+          setCompletedStepsByRole((prev) => ({
+            ...prev,
+            "Responsable d'Équipe": Array.from(
+              new Set([...prev["Responsable d'Équipe"], 'lead-glossary'])
+            ),
+          }));
+        }
+
+        pushToast(
+          `« ${term.term} » promu directement vers ${target.targetLevel} (${target.targetLabel}).`,
+          'success'
+        );
+        return;
+      }
+
+      // User does not have write permission on target level -> create promotion request
+      if (isPromotionPendingForTarget(term.term, target, promotionQueue)) {
+        pushToast(
+          `Une demande de promotion vers ${target.targetLevel} est déjà en attente pour ce terme.`,
+          'info'
+        );
+        return;
+      }
+
+      const sourceScopeLabel =
+        term.level === 'L4'
+          ? (space?.name ?? 'Espace')
+          : term.level === 'L3'
+            ? (term.teamName ?? 'Équipe')
+            : (term.directionName ?? 'Direction');
+
       const req: GlossaryPromotionRequest = {
         id: `promo-${Date.now()}`,
         term: term.term,
         definition: term.definition,
-        sourceSpaceName: space.name,
-        sourceTeamName: space.billingTeam,
+        sourceLevel: term.level,
+        targetLevel: target.targetLevel,
+        sourceScopeLabel,
+        targetScopeLabel: target.targetLabel,
+        sourceSpaceName: sourceScopeLabel,
+        sourceTeamName: target.targetLabel,
+        targetTeamName: target.targetTeamName,
+        targetDirectionName: target.targetDirectionName,
         proposedBy: CURRENT_USER.name,
         proposedAt: 'À l’instant',
         status: 'En attente',
       };
       setPromotionQueue((prev) => [req, ...prev]);
       pushToast(
-        `« ${term.term} » soumis à la file de promotion (Mon Organisation).`,
+        `Demande de promotion de « ${term.term} » vers ${target.targetLevel} (${target.targetLabel}) transmise.`,
         'success'
       );
     },
-    [promotionQueue, pushToast]
+    [glossary, promotionQueue, role, pushToast]
   );
 
   const handleDecidePromotion = useCallback(
-    (requestId: string, decision: 'Promu L3' | 'Refusé') => {
+    (requestId: string, decision: 'Promu' | 'Refusé') => {
       const req = promotionQueue.find((r) => r.id === requestId);
+      if (!req) return;
+      if (!canEditGlossaryLevel(role, req.targetLevel)) {
+        pushToast(
+          `Arbitrage réservé aux profils habilités sur le niveau ${req.targetLevel}.`,
+          'warning'
+        );
+        return;
+      }
+
       setPromotionQueue((prev) =>
         prev.map((r) => (r.id === requestId ? { ...r, status: decision } : r))
       );
-      if (req && decision === 'Promu L3') {
-        setGlossary((prev) => [
-          {
-            id: `gl-l3-${Date.now()}`,
-            term: req.term,
-            definition: req.definition,
-            scope: 'Équipe',
-            teamName: req.sourceTeamName,
-            level: 'L3',
-            updatedAt: 'À l’instant',
-          },
-          ...prev,
-        ]);
-        setCompletedStepsByRole((prev) => ({
-          ...prev,
-          "Responsable d'Équipe": Array.from(
-            new Set([...prev["Responsable d'Équipe"], 'lead-glossary'])
-          ),
-        }));
+
+      if (decision === 'Promu') {
+        const targetScope: GlossaryScope =
+          req.targetLevel === 'L1'
+            ? 'Organisation'
+            : req.targetLevel === 'L2'
+              ? 'Direction'
+              : 'Équipe';
+        const targetObj = {
+          targetLevel: req.targetLevel,
+          targetScope,
+          targetLabel: req.targetScopeLabel,
+          targetTeamName: req.targetTeamName ?? (req.targetLevel === 'L3' ? req.sourceTeamName : undefined),
+          targetDirectionName: req.targetDirectionName ?? (req.targetLevel === 'L2' ? req.targetScopeLabel : undefined),
+        };
+        if (!isTermPresentAtTarget(req.term, targetObj, glossary)) {
+          setGlossary((prev) => [
+            {
+              id: `gl-${req.targetLevel.toLowerCase()}-${Date.now()}`,
+              term: req.term,
+              definition: req.definition,
+              scope: targetScope,
+              teamName: targetObj.targetTeamName,
+              directionName: targetObj.targetDirectionName,
+              level: req.targetLevel,
+              updatedAt: 'À l’instant',
+            },
+            ...prev,
+          ]);
+        }
+        if (req.targetLevel === 'L3') {
+          setCompletedStepsByRole((prev) => ({
+            ...prev,
+            "Responsable d'Équipe": Array.from(
+              new Set([...prev["Responsable d'Équipe"], 'lead-glossary'])
+            ),
+          }));
+        }
       }
+
       pushToast(
-        decision === 'Promu L3'
-          ? `Terme « ${req?.term} » promu au niveau L3 (${req?.sourceTeamName}).`
-          : `Proposition refusée pour « ${req?.term} ».`,
-        decision === 'Promu L3' ? 'success' : 'info'
+        decision === 'Promu'
+          ? `Terme « ${req.term} » promu au niveau ${req.targetLevel} (${req.targetScopeLabel}).`
+          : `Demande de promotion refusée pour « ${req.term} ».`,
+        decision === 'Promu' ? 'success' : 'info'
       );
     },
-    [promotionQueue, pushToast]
+    [promotionQueue, glossary, role, pushToast]
   );
 
   // Space Settings Update
@@ -734,6 +1200,428 @@ export function App() {
     [pushToast]
   );
 
+  // Process Catalog & Versioned Studio Handlers
+  const activeRunsCountByProcess = useMemo(() => {
+    const counts: Record<string, number> = {};
+    processExecutions.forEach((ex) => {
+      if (ex.status === 'En cours' || ex.status === 'En attente') {
+        counts[ex.processId] = (counts[ex.processId] ?? 0) + 1;
+      }
+    });
+    return counts;
+  }, [processExecutions]);
+
+  const handleCreateNewProcessDefinition = useCallback((): StudioProcessDefinition => {
+    const now = formatNowDateTime();
+    const draftCount = processDefinitions.filter(
+      (d) => d.publishedVersion === null
+    ).length;
+    const created: StudioProcessDefinition = {
+      id: `proc-draft-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+      name: `Nouveau processus ${draftCount + 1}`,
+      category: 'Opérations',
+      description: 'Processus en cours de conception (brouillon).',
+      updatedAt: now,
+      updatedBy: CURRENT_USER.name,
+      publishedVersion: null,
+      publishedSnapshot: null,
+      draftNodes: [],
+      draftEdges: [],
+      hasUnpublishedChanges: true,
+    };
+    setProcessDefinitions((prev) => [created, ...prev]);
+    setStudioSelectedProcessId(created.id);
+    return created;
+  }, [processDefinitions]);
+
+  const handleSaveProcessDraft = useCallback(
+    (
+      processId: string,
+      payload: {
+        name: string;
+        description: string;
+        nodes: WorkflowNode[];
+        edges: WorkflowEdge[];
+      }
+    ) => {
+      const now = formatNowDateTime();
+      setProcessDefinitions((prev) =>
+        prev.map((def) =>
+          def.id === processId
+            ? {
+                ...def,
+                name: payload.name,
+                description: payload.description,
+                draftNodes: structuredClone(payload.nodes),
+                draftEdges: structuredClone(payload.edges),
+                updatedAt: now,
+                updatedBy: CURRENT_USER.name,
+                hasUnpublishedChanges: true,
+              }
+            : def
+        )
+      );
+    },
+    []
+  );
+
+  const handlePublishStudioProcess = useCallback(
+    (
+      processId: string,
+      payload: {
+        name: string;
+        description: string;
+        nodes: WorkflowNode[];
+        edges: WorkflowEdge[];
+      }
+    ): number => {
+      const now = formatNowDateTime();
+      const target = processDefinitions.find((d) => d.id === processId);
+      const nextVersion = (target?.publishedVersion ?? 0) + 1;
+
+      // Update definition snapshot ONLY — existing running/completed executions remain frozen on their original version
+      setProcessDefinitions((prev) =>
+        prev.map((def) =>
+          def.id === processId
+            ? {
+                ...def,
+                name: payload.name,
+                description: payload.description,
+                publishedVersion: nextVersion,
+                publishedSnapshot: {
+                  version: nextVersion,
+                  publishedAt: now,
+                  publishedBy: CURRENT_USER.name,
+                  nodes: structuredClone(payload.nodes),
+                  edges: structuredClone(payload.edges),
+                },
+                draftNodes: structuredClone(payload.nodes),
+                draftEdges: structuredClone(payload.edges),
+                updatedAt: now,
+                updatedBy: CURRENT_USER.name,
+                hasUnpublishedChanges: false,
+              }
+            : def
+        )
+      );
+      if (route.mode !== 'space' || route.section !== 'processes') {
+        setHasUnreadProcessStateChange(true);
+      }
+      return nextVersion;
+    },
+    [processDefinitions, route]
+  );
+
+  const handleToggleDisableProcess = useCallback(
+    (processId: string, disabled: boolean) => {
+      const target = processDefinitions.find((d) => d.id === processId);
+      if (!target) return;
+      const now = formatNowDateTime();
+
+      setProcessDefinitions((prev) =>
+        prev.map((def) =>
+          def.id === processId
+            ? {
+                ...def,
+                disabled,
+                disabledAt: disabled ? now : undefined,
+                disabledBy: disabled ? CURRENT_USER.name : undefined,
+                updatedAt: now,
+                updatedBy: CURRENT_USER.name,
+              }
+            : def
+        )
+      );
+
+      if (route.mode !== 'space' || route.section !== 'processes') {
+        setHasUnreadProcessStateChange(true);
+      }
+
+      pushToast(
+        disabled
+          ? `Processus « ${target.name} » désactivé. Les exécutions déjà en cours restent actives.`
+          : `Processus « ${target.name} » réactivé.`,
+        disabled ? 'warning' : 'success'
+      );
+    },
+    [processDefinitions, route, pushToast]
+  );
+
+  const handleLaunchCatalogProcess = useCallback(
+    (
+      processId: string,
+      launchPayload?: ProcessLaunchPayload
+    ): ProcessExecutionInstance | null => {
+      if (!activeSpace) return null;
+      const def = processDefinitions.find((d) => d.id === processId);
+      if (!def || def.publishedVersion === null) {
+        pushToast(
+          'Impossible de lancer un brouillon : publiez d’abord ce processus dans le Studio.',
+          'warning'
+        );
+        return null;
+      }
+      if (def.disabled) {
+        pushToast(
+          'Ce processus est désactivé. Réactivez-le dans le Studio de Processus pour le relancer.',
+          'warning'
+        );
+        return null;
+      }
+      const created = createExecutionFromPublishedProcess(
+        def,
+        activeSpace.id,
+        CURRENT_USER.name,
+        launchPayload
+      );
+      setProcessExecutions((prev) => [created, ...prev]);
+      pushToast(
+        `Processus « ${def.name} » (v${created.version}) démarré.`,
+        'success'
+      );
+      return created;
+    },
+    [activeSpace, processDefinitions, pushToast]
+  );
+
+  const handleApproveWaitingStep = useCallback(
+    (executionId: string, nodeId: string) => {
+      const now = formatNowDateTime();
+      const timeLabel = now.split(' ')[1] ?? '09:30';
+      setProcessExecutions((prev) =>
+        prev.map((ex) => {
+          if (ex.id !== executionId) return ex;
+          const step = ex.stepDetails[nodeId];
+          if (!step || step.status !== 'waiting') return ex;
+
+          const mainNodes = ex.snapshotNodes.filter((n) => !n.id.includes('err'));
+          const idx = mainNodes.findIndex((n) => n.id === nodeId);
+          const nextNode = idx >= 0 ? mainNodes[idx + 1] : undefined;
+
+          const nextDetails = {
+            ...ex.stepDetails,
+            [nodeId]: {
+              ...step,
+              status: 'completed' as const,
+              endedAt: now,
+              duration: 'Validé',
+              outputSummary: `Validation approuvée par ${CURRENT_USER.name}.`,
+              logs: [
+                ...step.logs,
+                {
+                  time: timeLabel,
+                  level: 'success' as const,
+                  message: `Validation humaine confirmée par ${CURRENT_USER.name}.`,
+                },
+              ],
+            },
+          };
+
+          if (nextNode) {
+            const nextPrev = nextDetails[nextNode.id];
+            nextDetails[nextNode.id] = {
+              ...(nextPrev ?? {
+                actor: nextNode.kind,
+                summary: nextNode.summary,
+                logs: [],
+              }),
+              status: 'running',
+              startedAt: now,
+              duration: 'En cours…',
+              summary: `Exécution démarrée suite à la validation de l’étape précédente.`,
+              logs: [
+                ...(nextPrev?.logs ?? []),
+                {
+                  time: timeLabel,
+                  level: 'info',
+                  message: `Démarrage automatique de « ${nextNode.title} ».`,
+                },
+              ],
+            };
+          }
+
+          const newCompletedCount = Object.values(nextDetails).filter(
+            (d) => d.status === 'completed'
+          ).length;
+
+          return {
+            ...ex,
+            status: nextNode ? 'En cours' : 'Terminé',
+            endedAt: nextNode ? null : now,
+            currentStepId: nextNode ? nextNode.id : nodeId,
+            currentStepLabel: nextNode
+              ? `Étape ${idx + 2}/${mainNodes.length} · ${nextNode.title}`
+              : `Terminé · ${mainNodes.length}/${mainNodes.length} étapes`,
+            completedStepsCount: Math.min(ex.totalStepsCount, newCompletedCount),
+            stepDetails: nextDetails,
+          };
+        })
+      );
+      pushToast('Étape validée — le processus poursuit son exécution.', 'success');
+    },
+    [pushToast]
+  );
+
+  const handleRetryFailedStep = useCallback(
+    (executionId: string, nodeId: string) => {
+      const now = formatNowDateTime();
+      const timeLabel = now.split(' ')[1] ?? '09:30';
+      setProcessExecutions((prev) =>
+        prev.map((ex) => {
+          if (ex.id !== executionId) return ex;
+          const step = ex.stepDetails[nodeId];
+          if (!step || step.status !== 'error') return ex;
+
+          const node = ex.snapshotNodes.find((n) => n.id === nodeId);
+          return {
+            ...ex,
+            status: 'En cours',
+            endedAt: null,
+            currentStepId: nodeId,
+            currentStepLabel: node
+              ? `Reprise en cours · ${node.title}`
+              : ex.currentStepLabel,
+            stepDetails: {
+              ...ex.stepDetails,
+              [nodeId]: {
+                ...step,
+                status: 'running',
+                startedAt: now,
+                endedAt: undefined,
+                duration: 'En cours…',
+                errorMessage: undefined,
+                summary: `Nouvelle tentative en cours déclenchée par ${CURRENT_USER.name}.`,
+                logs: [
+                  ...step.logs,
+                  {
+                    time: timeLabel,
+                    level: 'info',
+                    message: `Relance manuelle de l’étape par ${CURRENT_USER.name}.`,
+                  },
+                ],
+              },
+            },
+          };
+        })
+      );
+      pushToast('Étape relancée — le processus repasse dans « En cours ».', 'info');
+    },
+    [pushToast]
+  );
+
+  const handleCancelProcess = useCallback(
+    (executionId: string) => {
+      const now = formatNowDateTime();
+      const timeLabel = now.split(' ')[1] ?? '09:30';
+      const target = processExecutions.find((ex) => ex.id === executionId);
+      if (!target) return;
+
+      setProcessExecutions((prev) =>
+        prev.map((ex) => {
+          if (ex.id !== executionId) return ex;
+          const nextDetails = { ...ex.stepDetails };
+          let cancelledStepTitle = 'Exécution interrompue';
+
+          Object.keys(nextDetails).forEach((nodeId) => {
+            const detail = nextDetails[nodeId];
+            if (!detail) return;
+            if (detail.status === 'running' || detail.status === 'waiting') {
+              const matchedNode = ex.snapshotNodes.find((n) => n.id === nodeId);
+              if (matchedNode) {
+                cancelledStepTitle = matchedNode.title;
+              }
+              nextDetails[nodeId] = {
+                ...detail,
+                status: 'cancelled',
+                endedAt: now,
+                duration: 'Annulée',
+                summary: `Étape interrompue suite à l’annulation manuelle par ${CURRENT_USER.name}.`,
+                logs: [
+                  ...detail.logs,
+                  {
+                    time: timeLabel,
+                    level: 'warning',
+                    message: `Processus annulé manuellement par ${CURRENT_USER.name} (confirmation ANNULER).`,
+                  },
+                ],
+              };
+            }
+          });
+
+          return {
+            ...ex,
+            status: 'Annulé',
+            endedAt: now,
+            currentStepLabel: `Annulé · ${cancelledStepTitle}`,
+            stepDetails: nextDetails,
+          };
+        })
+      );
+
+      if (route.mode !== 'space' || route.section !== 'processes') {
+        setHasUnreadProcessStateChange(true);
+      }
+
+      pushToast(
+        `Processus « ${target.instanceTitle || target.processName} » annulé et déplacé dans Terminés → Annulés.`,
+        'warning'
+      );
+    },
+    [processExecutions, route, pushToast]
+  );
+
+  const handleUpdateExecutionMetadata = useCallback(
+    (executionId: string, payload: ProcessLaunchPayload) => {
+      const target = processExecutions.find((ex) => ex.id === executionId);
+      if (!target) return;
+      if (target.status === 'Terminé' || target.status === 'Annulé') {
+        pushToast(
+          'Impossible de modifier les informations d’une instance terminée ou annulée.',
+          'warning'
+        );
+        return;
+      }
+
+      setProcessExecutions((prev) =>
+        prev.map((ex) => {
+          if (ex.id !== executionId) return ex;
+          return {
+            ...ex,
+            instanceTitle: payload.instanceTitle?.trim() || undefined,
+            contextLabel: payload.context.trim() || undefined,
+            ticketUrl: payload.ticketUrl?.trim() || undefined,
+            documentationUrl: payload.documentationUrl?.trim() || undefined,
+            targetEndDate: payload.targetEndDate.trim() || undefined,
+            stepMilestones:
+              payload.stepMilestones.length > 0
+                ? payload.stepMilestones
+                : undefined,
+          };
+        })
+      );
+
+      pushToast(
+        'Informations de l’instance mises à jour avec succès.',
+        'success'
+      );
+    },
+    [processExecutions, pushToast]
+  );
+
+  const handleEditProcessInStudio = useCallback(
+    (processId: string) => {
+      if (route.mode !== 'space') return;
+      setStudioSelectedProcessId(processId);
+      setStudioViewMode('editor');
+      setRoute({
+        mode: 'space',
+        spaceId: route.spaceId,
+        section: 'process-studio',
+      });
+    },
+    [route]
+  );
+
   // Compute scoped data for active Space
   const activeSpaceAgents = useMemo(() => {
     if (!activeSpace) return [];
@@ -756,8 +1644,12 @@ export function App() {
 
   const activeSpaceGlossary = useMemo(() => {
     if (!activeSpace) return [];
+    const spaceDir = getDirectionForTeam(activeSpace.billingTeam);
     return glossary.filter((t) => {
       if (t.scope === 'Organisation') return true;
+      if (t.scope === 'Direction') {
+        return !activeSpace.isPersonal && (!t.directionName || t.directionName === spaceDir);
+      }
       if (t.scope === 'Équipe') {
         return (
           !activeSpace.isPersonal &&
@@ -804,11 +1696,22 @@ export function App() {
         case 'organization':
           return (
             <OrganizationView
-              role={role}
               teams={INITIAL_ORG_TEAMS}
+              spaces={spaces}
+              onOpenSpace={(spaceId) => handleEnterSpace(spaceId)}
+              onNotify={pushToast}
+            />
+          );
+        case 'glossary':
+          return (
+            <PlatformGlossaryView
+              role={role}
               spaces={spaces}
               glossary={glossary}
               promotionQueue={promotionQueue}
+              onAddTerm={handleAddPlatformGlossaryTerm}
+              onUpdateTerm={handleUpdateGlossaryTerm}
+              onPromoteTerm={handlePromoteGlossaryTerm}
               onDecidePromotion={handleDecidePromotion}
             />
           );
@@ -832,6 +1735,7 @@ export function App() {
                   ),
                 }))
               }
+              onNotify={pushToast}
             />
           );
         case 'help':
@@ -862,6 +1766,7 @@ export function App() {
             historyOpen={historyDrawerOpen}
             onToggleHistory={() => setHistoryDrawerOpen((prev) => !prev)}
             onSelectThread={(threadId) => setActiveThreadId(threadId)}
+            onDeleteThread={handleDeleteThread}
             onNewConversation={handleNewConversation}
             onDraftChange={setAssistantDraft}
             onSendMessage={handleSendMessage}
@@ -871,7 +1776,7 @@ export function App() {
               const proc = INITIAL_PROCESSES.find((p) => p.id === processId);
               if (proc) {
                 handleLaunchProcess(activeSpace, proc, contextText);
-                setProcessesInitialTab('runs');
+                setProcessesInitialTab('active');
                 setRoute({
                   mode: 'space',
                   spaceId: activeSpace.id,
@@ -880,6 +1785,7 @@ export function App() {
               }
             }}
             onCopyRequest={handleCopyRequest}
+            onNotify={pushToast}
           />
         );
       case 'packs':
@@ -913,14 +1819,32 @@ export function App() {
         return (
           <ProcessesView
             space={activeSpace}
-            role={role}
-            packs={packs}
-            processes={INITIAL_PROCESSES}
-            runs={runs}
+            definitions={processDefinitions}
+            executions={processExecutions}
             initialTab={processesInitialTab}
-            onLaunchProcess={(proc) => handleLaunchProcess(activeSpace, proc)}
-            onNavigateSpaceSection={handleNavigateSpaceSection}
-            onCopyRequest={handleCopyRequest}
+            onLaunchProcess={handleLaunchCatalogProcess}
+            onEditInStudio={handleEditProcessInStudio}
+            onOpenStudio={() => handleNavigateSpaceSection('process-studio')}
+            onApproveWaitingStep={handleApproveWaitingStep}
+            onRetryFailedStep={handleRetryFailedStep}
+            onCancelProcess={handleCancelProcess}
+            onUpdateExecutionMetadata={handleUpdateExecutionMetadata}
+          />
+        );
+      case 'process-studio':
+        return (
+          <WorkflowStudioView
+            spaceName={activeSpace.name}
+            definitions={processDefinitions}
+            selectedProcessId={studioSelectedProcessId}
+            viewMode={studioViewMode}
+            activeRunsCountByProcess={activeRunsCountByProcess}
+            onChangeViewMode={setStudioViewMode}
+            onSelectProcess={setStudioSelectedProcessId}
+            onCreateNewProcess={handleCreateNewProcessDefinition}
+            onSaveDraft={handleSaveProcessDraft}
+            onPublishProcess={handlePublishStudioProcess}
+            onToggleDisableProcess={handleToggleDisableProcess}
             onNotify={pushToast}
           />
         );
@@ -931,8 +1855,13 @@ export function App() {
             role={role}
             packs={packs}
             onToggleSource={handleToggleSource}
+            onSyncSource={handleSyncSource}
+            onRenewReferent={handleRenewSourceReferent}
+            onAttachSource={handleAttachSource}
+            onUpdateSource={handleUpdateSource}
             onNavigateSpaceSection={handleNavigateSpaceSection}
             onCopyRequest={handleCopyRequest}
+            onNotify={pushToast}
           />
         );
       case 'reviews':
@@ -952,9 +1881,13 @@ export function App() {
         return (
           <GlossaryView
             space={activeSpace}
+            role={role}
             terms={glossary}
+            promotionQueue={promotionQueue}
             onAddTerm={handleAddGlossaryTerm}
+            onUpdateTerm={handleUpdateGlossaryTerm}
             onPromoteTerm={handlePromoteGlossaryTerm}
+            onOpenPlatformGlossary={() => handleNavigatePlatform('glossary')}
           />
         );
       case 'settings':
@@ -967,10 +1900,6 @@ export function App() {
         );
     }
   };
-
-  const isFullHeightSpaceCanvas =
-    route.mode === 'space' &&
-    (route.section === 'assistant' || route.section === 'processes');
 
   return (
     <div
@@ -1003,6 +1932,8 @@ export function App() {
           spaces={spaces}
           activeSpace={activeSpace}
           pendingReviewsBySpace={pendingReviewsBySpace}
+          pendingProcessesCount={pendingProcessesCount}
+          hasUnreadProcessStateChange={hasUnreadProcessStateChange}
           collapsed={sidebarCollapsed}
           mobileOpen={mobileMenuOpen}
           onToggleCollapse={() => setSidebarCollapsed((prev) => !prev)}
@@ -1015,12 +1946,8 @@ export function App() {
           onChangeRole={handleChangeRole}
         />
 
-        {/* Primary Viewport */}
-        <main
-          className={`flex-1 min-w-0 h-full ${
-            isFullHeightSpaceCanvas ? 'overflow-hidden' : 'overflow-y-auto'
-          }`}
-        >
+        {/* Primary Viewport — all views manage their sticky header and scrollable body */}
+        <main className="flex-1 min-w-0 h-full overflow-hidden">
           {renderMainContent()}
         </main>
 

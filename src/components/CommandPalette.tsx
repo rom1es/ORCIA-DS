@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  BookMarked,
   Bot,
   Building2,
   CornerDownLeft,
@@ -35,7 +36,12 @@ interface CommandPaletteProps {
 
 interface PaletteItem {
   id: string;
-  group: 'Espaces' | 'Écrans Plateforme' | 'Agents actifs' | 'Processus actifs';
+  group:
+    | 'Espaces'
+    | 'Écrans Plateforme'
+    | 'Agents actifs'
+    | 'Processus actifs'
+    | 'Configuration';
   label: string;
   subtitle: string;
   icon: React.ComponentType<{ className?: string }>;
@@ -99,8 +105,14 @@ export function CommandPalette({
       {
         id: 'organization',
         label: 'Mon Organisation',
-        subtitle: 'Équipes et glossaire d’organisation (L1–L3)',
+        subtitle: 'Directions (BU), sous-BU, équipes et responsables',
         icon: Building2,
+      },
+      {
+        id: 'glossary',
+        label: 'Mon Glossaire',
+        subtitle: 'Tous les glossaires accessibles filtrables par entité et promotions',
+        icon: BookMarked,
       },
       {
         id: 'finops',
@@ -155,11 +167,11 @@ export function CommandPalette({
     if (primaryTeamSpace) {
       items.push({
         id: 'studio-reclamation-client',
-        group: 'Processus actifs',
-        label: 'Studio de Workflows — Traitement Réclamation Client',
-        subtitle: `${primaryTeamSpace.name} · Conception, Zone d’essai & Simulation`,
+        group: 'Configuration',
+        label: 'Studio de Processus — Conception & Versionnement',
+        subtitle: `${primaryTeamSpace.name} · Éditeur visuel, Zone d’essai & Publication`,
         icon: Workflow,
-        onSelect: () => onNavigateSpace(primaryTeamSpace.id, 'processes'),
+        onSelect: () => onNavigateSpace(primaryTeamSpace.id, 'process-studio'),
       });
     }
 

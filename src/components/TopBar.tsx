@@ -18,20 +18,22 @@ interface TopBarProps {
 const PLATFORM_LABELS: Record<PlatformSection, string> = {
   cockpit: 'Cockpit',
   organization: 'Mon Organisation',
+  glossary: 'Mon Glossaire',
   finops: 'FinOps',
   admin: 'Administration',
   help: 'Aide',
 };
 
 const SPACE_LABELS: Record<SpaceSection, string> = {
-  assistant: 'Assistant',
-  processes: 'Processus',
-  reviews: 'Revues',
-  deliverables: 'Livrables',
-  sources: 'Sources',
+  assistant: 'Mon Assistant',
+  processes: 'Mes Processus',
+  reviews: 'Mes Revues',
+  deliverables: 'Mes Livrables',
+  sources: 'Mes Sources',
   agents: 'Agents',
   glossary: 'Glossaire',
   packs: 'Packs',
+  'process-studio': 'Processus',
   settings: 'Paramètres',
 };
 
