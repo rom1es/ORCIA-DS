@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   OrciaButton,
   OrciaIcon,
+  OrciaIntegratedPageHeader,
   OrciaTabStrip,
   OrciaTooltip,
   StatusBadge,
@@ -47,7 +48,6 @@ import {
 } from '../../data/workflowStudioData';
 import { WorkflowCanvas } from '../workflow/WorkflowCanvas';
 import { WorkflowInspector } from '../workflow/WorkflowInspector';
-import { OrciaIntegratedPageHeader } from '../../proposals/primitives/OrciaIntegratedPageHeader';
 
 export type StudioCatalogTab = 'published' | 'drafts' | 'disabled';
 export type StudioViewMode = 'list' | 'editor';

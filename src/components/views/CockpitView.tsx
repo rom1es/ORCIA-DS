@@ -23,12 +23,12 @@ import {
 import { CURRENT_USER } from '../../data/mockData';
 import {
   OrciaButton,
+  OrciaIntegratedPageHeader,
   OrciaTabStrip,
   OrciaTooltip,
   StatusBadge,
   type StatusBadgeTone,
 } from '../../design-system';
-import { OrciaIntegratedPageHeader } from '../../proposals/primitives/OrciaIntegratedPageHeader';
 
 interface CockpitViewProps {
   role: UserRole;

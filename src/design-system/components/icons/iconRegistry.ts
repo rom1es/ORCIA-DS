@@ -116,7 +116,16 @@ export type OrciaIconName =
   | "settings.models"
   | "settings.connectors"
   | "settings.packs"
-  | "trash";
+  | "trash"
+  | "slidersHorizontal"
+  | "cornerDownLeft"
+  | "cornerDownRight"
+  | "userPlus"
+  | "menu"
+  | "layoutGrid"
+  | "list"
+  | "power"
+  | "powerOff";
 
 export interface OrciaIconDefinition {
   glyph: string;
@@ -238,6 +247,15 @@ export const ORCIA_ICONS: Record<OrciaIconName, OrciaIconDefinition> = {
   "settings.connectors": { glyph: "⊶", category: "governance", description: "Connecteurs" },
   "settings.packs": { glyph: "▣", category: "governance", description: "Packs Métiers" },
   trash: { glyph: "×", category: "action", description: "Supprimer" },
+  slidersHorizontal: { glyph: "≡", category: "action", description: "Filtres et réglages" },
+  cornerDownLeft: { glyph: "↵", category: "action", description: "Valider ou exécuter" },
+  cornerDownRight: { glyph: "↳", category: "action", description: "Élément enfant hiérarchique" },
+  userPlus: { glyph: "+", category: "action", description: "Inviter un utilisateur" },
+  menu: { glyph: "☰", category: "navigation", description: "Ouvrir le menu" },
+  layoutGrid: { glyph: "⊞", category: "action", description: "Vue cartes" },
+  list: { glyph: "≡", category: "action", description: "Vue liste" },
+  power: { glyph: "⏻", category: "action", description: "Activer" },
+  powerOff: { glyph: "⏼", category: "action", description: "Désactiver" },
 };
 
 const INITIAL_ORCIA_ICON_GLYPHS: Readonly<Record<OrciaIconName, string>> = Object.freeze(

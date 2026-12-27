@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { OrciaSpinner } from "../primitives/OrciaSpinner";
 import { DisabledButtonAlertIndicator } from "./DisabledButtonAlertIndicator";
 import type { RgaaModalDialogLabels, RgaaModalGuardLabels } from "./RgaaModalGuardLabels";
@@ -47,6 +47,10 @@ export function useUnsavedChangesDialogGuard({
   onDiscardUnsavedChanges,
 }: UseUnsavedChangesDialogGuardOptions): UseUnsavedChangesDialogGuardResult {
   const [showUnsavedAlert, setShowUnsavedAlert] = useState<boolean>(false);
+  const isDirtyRef = useRef<boolean>(isDirty);
+  const onCloseRef = useRef<(() => void) | undefined>(onClose);
+  isDirtyRef.current = isDirty;
+  onCloseRef.current = onClose;
 
   useEffect(() => {
     if (!isOpen || !isDirty) {
@@ -92,17 +96,17 @@ export function useUnsavedChangesDialogGuard({
     const handleWindowKeyDown = (event: KeyboardEvent): void => {
       if (event.key === "Escape") {
         event.preventDefault();
-        if (isDirty) {
+        if (isDirtyRef.current) {
           setShowUnsavedAlert(true);
         } else {
           setShowUnsavedAlert(false);
-          onClose?.();
+          onCloseRef.current?.();
         }
       }
     };
     window.addEventListener("keydown", handleWindowKeyDown);
     return () => window.removeEventListener("keydown", handleWindowKeyDown);
-  }, [isOpen, isDirty, onClose]);
+  }, [isOpen]);
 
   return {
     showUnsavedAlert,
@@ -197,6 +201,7 @@ export interface RgaaModalDialogProps {
   readonly isOpen: boolean;
   readonly title: string;
   readonly isDirty?: boolean;
+  readonly isSubmitting?: boolean;
   readonly submitDisabled?: boolean;
   readonly disabledReason?: string;
   readonly labels: RgaaModalGuardLabels;
@@ -216,6 +221,7 @@ export function RgaaModalDialog({
   isOpen,
   title,
   isDirty = false,
+  isSubmitting = false,
   submitDisabled = false,
   disabledReason,
   labels,
@@ -248,10 +254,10 @@ export function RgaaModalDialog({
       aria-label={title}
       data-testid={testId}
       className="fixed inset-0 z-40 flex items-center justify-center p-4"
-      style={{ backgroundColor: "rgba(15, 23, 42, 0.45)" }}
+      style={{ backgroundColor: "var(--color-modal-backdrop)" }}
     >
       <div
-        className="w-[720px] max-h-[600px] flex flex-col rounded-xl border bg-surface-elevated text-text-primary shadow-xl overflow-hidden"
+        className="w-[720px] max-w-[95vw] max-h-[600px] flex flex-col rounded-xl border bg-surface-elevated text-text-primary shadow-xl overflow-hidden"
         style={{ borderColor: "var(--color-border-subtle)" }}
       >
         <div className="px-4 py-3 border-b border-surface-border flex items-center justify-between">
@@ -274,6 +280,7 @@ export function RgaaModalDialog({
             cancelLabel={cancelText}
             submitLabel={submitText}
             submitDisabled={submitDisabled}
+            isSubmitting={isSubmitting}
             disabledReason={disabledReason}
             onCancel={requestClose}
             onSubmit={onSubmit}

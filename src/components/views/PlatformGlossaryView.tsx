@@ -29,12 +29,12 @@ import {
 import {
   OrciaButton,
   OrciaDialog,
+  OrciaIntegratedPageHeader,
   OrciaTabStrip,
   OrciaTooltip,
   StatusBadge,
   type StatusBadgeTone,
 } from '../../design-system';
-import { OrciaIntegratedPageHeader } from '../../proposals/primitives/OrciaIntegratedPageHeader';
 
 export interface PlatformGlossaryAddPayload {
   term: string;

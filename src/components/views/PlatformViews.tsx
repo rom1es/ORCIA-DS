@@ -45,12 +45,12 @@ import {
 import {
   OrciaButton,
   OrciaDialog,
+  OrciaIntegratedPageHeader,
   OrciaSwitch,
   OrciaTabStrip,
   OrciaTooltip,
   StatusBadge,
 } from '../../design-system';
-import { OrciaIntegratedPageHeader } from '../../proposals/primitives/OrciaIntegratedPageHeader';
 
 /* ======================== MON ORGANISATION ======================== */
 

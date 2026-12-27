@@ -42,7 +42,7 @@ import {
   hasSuboptimalOrderInLoop,
   WORKFLOW_TEMPLATES,
 } from '../../data/workflowStudioData';
-import { WorkflowPortAnchor } from '../../proposals/primitives/WorkflowPortAnchor';
+import { WorkflowPortAnchor } from '../../design-system';
 
 type ConnectingState =
   | {

@@ -12,8 +12,7 @@ import {
 } from 'lucide-react';
 import { Agent, Pack, Space, SpaceSection, UserRole } from '../../types';
 import { canManageSpace } from '../../data/mockData';
-import { OrciaButton, OrciaTooltip, StatusBadge } from '../../design-system';
-import { OrciaIntegratedPageHeader } from '../../proposals/primitives/OrciaIntegratedPageHeader';
+import { OrciaButton, OrciaIntegratedPageHeader, OrciaTooltip, StatusBadge } from '../../design-system';
 
 interface AgentsViewProps {
   space: Space;

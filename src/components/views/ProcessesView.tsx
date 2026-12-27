@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   OrciaButton,
+  OrciaIntegratedPageHeader,
   OrciaSearchableSelect,
   OrciaTabStrip,
   OrciaTooltip,
@@ -31,7 +32,6 @@ import {
 import { ProcessExecutionDetailView } from '../workflow/ProcessExecutionDetailView';
 import { CancelProcessModal } from '../workflow/CancelProcessModal';
 import { LaunchProcessModal } from '../workflow/LaunchProcessModal';
-import { OrciaIntegratedPageHeader } from '../../proposals/primitives/OrciaIntegratedPageHeader';
 
 export type ProcessesViewTab = 'active' | 'completed' | 'published';
 

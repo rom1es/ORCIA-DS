@@ -41,11 +41,11 @@ import { canManageSpace } from '../../data/mockData';
 import {
   OrciaButton,
   OrciaDialog,
+  OrciaIntegratedPageHeader,
   OrciaSwitch,
   OrciaTooltip,
   StatusBadge,
 } from '../../design-system';
-import { OrciaIntegratedPageHeader } from '../../proposals/primitives/OrciaIntegratedPageHeader';
 
 interface AssistantViewProps {
   space: Space;

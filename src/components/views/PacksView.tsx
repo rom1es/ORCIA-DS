@@ -32,11 +32,11 @@ import {
 } from '../../data/mockData';
 import {
   OrciaButton,
+  OrciaIntegratedPageHeader,
   OrciaTabStrip,
   OrciaTooltip,
   StatusBadge,
 } from '../../design-system';
-import { OrciaIntegratedPageHeader } from '../../proposals/primitives/OrciaIntegratedPageHeader';
 
 interface PacksViewProps {
   space: Space;

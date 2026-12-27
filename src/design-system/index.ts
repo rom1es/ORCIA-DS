@@ -42,6 +42,16 @@ export {
   type OrciaPageHeaderProps,
 } from "./primitives/OrciaPageHeader";
 export {
+  OrciaIntegratedPageHeader,
+  type OrciaIntegratedPageHeaderProps,
+} from "./primitives/OrciaIntegratedPageHeader";
+export {
+  OrciaToastContainer,
+  type OrciaToastContainerProps,
+  type OrciaToastItem,
+  type OrciaToastTone,
+} from "./primitives/OrciaToastContainer";
+export {
   OrciaTabStrip,
   type OrciaTabStripItem,
   type OrciaTabStripProps,
@@ -84,6 +94,11 @@ export {
   type AutonomousExecutionBadgeLabels,
   type AutonomousExecutionBadgeProps,
 } from "./primitives/AutonomousExecutionBadge";
+export {
+  WorkflowPortAnchor,
+  type WorkflowPortAnchorProps,
+  type WorkflowPortAnchorTone,
+} from "./primitives/WorkflowPortAnchor";
 export {
   AccessibleModalDialog,
   handleRgaaSubmitKeyDown,
