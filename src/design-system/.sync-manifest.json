@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "orciaCommit": "705a3286c8284cd6bc44b36e678d119f3cbd374f",
+  "orciaCommit": "c6fa50dff6b8848cc67aa8253d27e80d9ad07bc3",
   "sourcePackage": "@orcia/ui",
   "generatedBy": "scripts/export_aistudio_starter.mjs",
   "files": {
@@ -37,6 +37,6 @@
     "src/design-system/primitives/SecretField.tsx": "da13e7a76e02df0667727051a98c128054d512e05c0331d5f57e7b0b45321a83",
     "src/design-system/primitives/StatusBadge.tsx": "5d4f751718e63b514d47c50dc4eb27767a7be43214be32495f2f396e40d2aa14",
     "src/design-system/primitives/WorkflowPortAnchor.tsx": "544013ca7b353470f16bcf6430ad0dbfefbee1e7789b2c4b9a1e93951d7a52c8",
-    "src/design-system/styles/orcia-tokens.css": "b0098bed167ff6d755feab8534fa9c38b024d99ae5527262ae00c92ae21daf52"
+    "src/design-system/styles/orcia-tokens.css": "a48eb0796681aa325601187259748689052a4e3caecca5efc2a28440738cc48a"
   }
 }

@@ -29,7 +29,7 @@
   --color-muted-foreground: #475569;
   --color-border: #E2E8F0;
 
-  /* Direction C Unified Aliases (Epics 9, 10, 11 & 12) */
+  /* Direction C Unified Aliases */
   --color-bg-canvas: var(--color-surface-bg);
   --color-bg-surface: var(--color-surface-card);
   --color-bg-elevated: #F8FAFC;
@@ -79,7 +79,7 @@
   --color-tab-inactive-fg: #1E3A8A;
   --color-tab-inactive-border: #93C5FD;
 
-  /* Canonical <OrciaTabStrip /> & <OrciaPageHeader /> Visual Grammar Tokens (Story 29.4) */
+  /* Canonical <OrciaTabStrip /> & <OrciaPageHeader /> Visual Grammar Tokens */
   --color-tab-strip-border: var(--color-border);
   --color-tab-strip-fg: var(--color-muted-foreground);
   --color-tab-strip-hover-fg: var(--color-foreground);
@@ -1031,7 +1031,7 @@ form[data-lpignore="true"] com-1password-button {
 /* === tokens-headers.css === */
 /**
  * ORCIA Design System — Canonical Page Header, Tab Strip, Data Card & Filter Pill Tokens.
- * Enforces Story 29.4 three-tier visual grammar separation (Primary CTA vs Tabs vs Filters).
+ * Enforces three-tier visual grammar separation (Primary CTA vs Tabs vs Filters).
  */
 
 .orcia-ds-page-header-region {
@@ -1418,7 +1418,7 @@ form[data-lpignore="true"] com-1password-button {
 
 /* === tokens-actions.css === */
 /**
- * ORCIA Design System — Secondary Cobalt Outline CTAs & Filter/Scope Pill Overrides (`Story 29.5`).
+ * ORCIA Design System — Secondary Cobalt Outline CTAs & Filter/Scope Pill Overrides.
  * Keeps repeated card CTAs and scope/filter pills visually distinct from the single solid Primary CTA.
  */
 
