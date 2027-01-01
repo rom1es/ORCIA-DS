@@ -1382,20 +1382,24 @@ export function getHelpContentForRoute(route: AppRoute): ContextualHelpDoc {
         };
       case 'admin':
         return {
-          title: 'Aide — Administration',
+          title: 'Aide — Administration de la plateforme',
           summary:
-            'Surface réservée aux Administrateurs de plateforme pour gouverner les modèles IA, connecteurs MCP et packs globaux.',
+            'Centralisez les comptes, la politique de connexion, les modèles IA par palier cognitif, les connecteurs externes et le catalogue des packs métiers.',
           points: [
             {
-              heading: 'Impact en direct sur l’Assistant',
-              text: 'Activer ou désactiver le Tool Calling ou l’indexation documentaire met immédiatement à jour l’indicateur de capacité dans tous les espaces.',
+              heading: 'Comptes & Authentification',
+              text: 'Attribuez les 7 rôles officiels, ajoutez des règles d’isolation SecOps et choisissez entre comptes locaux (avec 2FA) ou SSO d’entreprise (OIDC).',
             },
             {
-              heading: 'Banc de test MCP',
-              text: 'Validez la joignabilité des connecteurs d’entreprise avant de les exposer aux équipes.',
+              heading: 'Modèles IA & paliers cognitifs',
+              text: 'Assignez vos modèles aux 4 paliers (Simple, Standard, Approfondi, Automatique) et activez le Tool Calling ou l’indexation documentaire en direct.',
+            },
+            {
+              heading: 'Connecteurs & Packs Métiers',
+              text: 'Déclarez vos connecteurs d’entreprise, testez vos serveurs MCP puis déployez ou composez des packs par périmètre.',
             },
           ],
-          tip: 'Les Responsables d’Équipe et Contributeurs ne voient jamais cette entrée dans le menu.',
+          tip: 'Utilisez le sélecteur de rôle en bas à gauche pour vérifier que cette entrée est masquée aux non-administrateurs.',
         };
       case 'help':
         return {

@@ -53,7 +53,7 @@ import { Sidebar } from './components/Sidebar';
 import { HelpDrawer } from './components/HelpDrawer';
 import { CommandPalette } from './components/CommandPalette';
 import { NewSpaceModal } from './components/NewSpaceModal';
-import { ToastContainer } from './components/Toast';
+import { OrciaToastContainer } from './design-system';
 import { CockpitView } from './components/views/CockpitView';
 import { AssistantView } from './components/views/AssistantView';
 import { PacksView } from './components/views/PacksView';
@@ -103,7 +103,7 @@ export function App() {
     mode: 'platform',
     section: 'cockpit',
   });
-  const [role, setRole] = useState<UserRole>("Responsable d'Équipe");
+  const [role, setRole] = useState<UserRole>('Administrateur de plateforme');
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
     if (
       typeof document !== 'undefined' &&
@@ -1200,6 +1200,10 @@ export function App() {
     [pushToast]
   );
 
+  const handleCreatePack = useCallback((pack: Pack) => {
+    setPacks((prev) => [pack, ...prev]);
+  }, []);
+
   // Process Catalog & Versioned Studio Handlers
   const activeRunsCountByProcess = useMemo(() => {
     const counts: Record<string, number> = {};
@@ -1722,8 +1726,11 @@ export function App() {
             <AdminView
               settings={platformSettings}
               packs={packs}
+              spaces={spaces}
               onUpdateSettings={handleUpdatePlatformSettings}
               onToggleGlobalPack={handleToggleGlobalPack}
+              onToggleSpacePack={handleTogglePack}
+              onCreatePack={handleCreatePack}
               onMarkMcpTested={() =>
                 setCompletedStepsByRole((prev) => ({
                   ...prev,
@@ -1984,7 +1991,16 @@ export function App() {
       />
 
       {/* Toast Notifications */}
-      <ToastContainer toasts={toasts} onDismiss={dismissToast} />
+      <OrciaToastContainer
+        toasts={toasts.map((t) => ({
+          id: t.id,
+          message: t.message,
+          tone: t.tone ?? 'info',
+        }))}
+        onDismiss={dismissToast}
+        dismissLabel="Fermer la notification"
+        autoDismissMs={null}
+      />
     </div>
   );
 }
