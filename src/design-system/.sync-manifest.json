@@ -1,15 +1,15 @@
 {
   "schemaVersion": 1,
-  "orciaCommit": "c6fa50dff6b8848cc67aa8253d27e80d9ad07bc3",
+  "orciaCommit": "a69325523989ec01bff800564d0279e55bed83dd",
   "sourcePackage": "@orcia/ui",
   "generatedBy": "scripts/export_aistudio_starter.mjs",
   "files": {
     "AI_STUDIO_RULES.md": "d8543c184462bfc26758df80970bc76873a821395269b7056ed7f7faa64efb4d",
-    "DESIGN.md": "7b53d6093e4b4f1296b5a8df25e90893b3e14c2bbeb3fa8e27a5a6c0d026d80c",
+    "DESIGN.md": "bf325a74e15d57fd59e69276e3ee0ad5c7862e68d26472c8c29fbae9682a4aa4",
     "src/design-system/components/ContextualInfoTriggerButton.tsx": "b23bc5d1d799f57b60c65ca1ff2c1fc9e1872caf62001fdd106bcf7eae3c1d15",
     "src/design-system/components/DisabledButtonAlertIndicator.tsx": "5c7b87c3c461e1d502d9c5b5f1edf71602bcfd2f6233ed575c2764ac66e766bf",
-    "src/design-system/components/icons/iconRegistry.ts": "f7b8274dcb8f4fae7f6fc428ad6cf97e806a48b58493d54cafc27c70f69ab37e",
-    "src/design-system/components/icons/iconSvgPaths.ts": "f263adf5fb117b21fa1e8da151b35a20e41443e639d48f578383cc9173dea045",
+    "src/design-system/components/icons/iconRegistry.ts": "a7a5c8a5809d460bb7165d85369ec0fa7a61866d344065c715a521c7097c4219",
+    "src/design-system/components/icons/iconSvgPaths.ts": "b4caf9ba80d9132c6efedd163983f25133c37b3442034e00ab9a889df06d0e86",
     "src/design-system/components/icons/index.ts": "ad9c3183fce4351d952287b577d389753d9534c01989528c258f7146cf6402d7",
     "src/design-system/components/icons/OrciaIcon.tsx": "a574591e51c68a1542ce50a18c02b6adb5c1d4c62b71c0a14c8382a443b00655",
     "src/design-system/components/icons/OrciaSpinnerSvg.tsx": "5f375963b4362212f38375fdd1defe181a5d8cbc46f8f17b800e54dd173ff938",
@@ -17,7 +17,7 @@
     "src/design-system/components/RgaaModalGuardLabels.ts": "c716bc310ff02c787ffd5db472db1163b9bad8dd10db2768577b88a326f74d2a",
     "src/design-system/components/RgaaUnsavedChangesAlert.tsx": "66614e593888736ef12ba2fc8c908a4daf86db4d5f954b61a1d700cbf231e29d",
     "src/design-system/hooks/useResponsiveBreakpoint.ts": "c46cc8e31b9da8980d770717e4bbfe5dfdf3e9cd9e2a9f0daf0e9117c1015eae",
-    "src/design-system/index.ts": "d748d3c1cf0f944267494802fb500494332729a976218ec5efe2c714e9d95334",
+    "src/design-system/index.ts": "28b4fed3d8ef705ee3d92c9d611771ee0a49377bbc7467fa9bc53a764334269b",
     "src/design-system/primitives/AutonomousExecutionBadge.tsx": "e3e0bfb0bfa470b066964fdd543a3ed9e77b7cbb3233a843b8399f726b094a05",
     "src/design-system/primitives/comboboxSearchUtils.ts": "c8b6be701f67d13ec509a0ab0b2fa23454cb82f6745afee48854e90900dada74",
     "src/design-system/primitives/DesignSystemControls.tsx": "3c7ade5b90d6a0416e7d9c2df405de76e7b2bc6e67177c6ab647a1c7cf3ea6b0",
@@ -27,6 +27,7 @@
     "src/design-system/primitives/OrciaDialog.tsx": "1f050310d010f75f797ecbcea925f76e116e7c27a04bc98272d5879be1bdf785",
     "src/design-system/primitives/OrciaDrawer.tsx": "96ebefa54e773f0a9d05a037a1c13e39a4261e4188075b0912b42a790544c5a7",
     "src/design-system/primitives/OrciaIntegratedPageHeader.tsx": "062b5ca7ee0158e6f1a8de766a1f276eb2cb1f67f07308c14dc0ecc27886052c",
+    "src/design-system/primitives/OrciaOptionCard.tsx": "1b664dac001104b05d8340b0c4825a0b20ff587055fb5612d7d83fd3030ca9c8",
     "src/design-system/primitives/OrciaPageHeader.tsx": "7f97b79680ee8427062e7f750936234cd85db4816894b957165fd0f3d6cdb798",
     "src/design-system/primitives/OrciaPasswordInput.tsx": "e33870aad4be5a4e73b711a591ebd1ceec8902488eabbf7228825e93592f4949",
     "src/design-system/primitives/OrciaSearchableSelect.tsx": "5be5ce96ef55ad87abb98fd431f8b475ffc38d60f71c98fb3043d58ca0a737ae",
@@ -37,6 +38,6 @@
     "src/design-system/primitives/SecretField.tsx": "da13e7a76e02df0667727051a98c128054d512e05c0331d5f57e7b0b45321a83",
     "src/design-system/primitives/StatusBadge.tsx": "5d4f751718e63b514d47c50dc4eb27767a7be43214be32495f2f396e40d2aa14",
     "src/design-system/primitives/WorkflowPortAnchor.tsx": "544013ca7b353470f16bcf6430ad0dbfefbee1e7789b2c4b9a1e93951d7a52c8",
-    "src/design-system/styles/orcia-tokens.css": "a48eb0796681aa325601187259748689052a4e3caecca5efc2a28440738cc48a"
+    "src/design-system/styles/orcia-tokens.css": "183b898699cdc84ad38d6004c2c3d456f93c68abea20a09feb55e8332ddc7b51"
   }
 }

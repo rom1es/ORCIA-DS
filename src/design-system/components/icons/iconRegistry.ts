@@ -125,7 +125,8 @@ export type OrciaIconName =
   | "layoutGrid"
   | "list"
   | "power"
-  | "powerOff";
+  | "powerOff"
+  | "passwordReset";
 
 export interface OrciaIconDefinition {
   glyph: string;
@@ -256,6 +257,7 @@ export const ORCIA_ICONS: Record<OrciaIconName, OrciaIconDefinition> = {
   list: { glyph: "≡", category: "action", description: "Vue liste" },
   power: { glyph: "⏻", category: "action", description: "Activer" },
   powerOff: { glyph: "⏼", category: "action", description: "Désactiver" },
+  passwordReset: { glyph: "↺", category: "action", description: "Réinitialiser le mot de passe" },
 };
 
 const INITIAL_ORCIA_ICON_GLYPHS: Readonly<Record<OrciaIconName, string>> = Object.freeze(

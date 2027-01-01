@@ -132,4 +132,10 @@ export const ORCIA_ICON_SVG_PATHS: Readonly<Record<OrciaIconName, readonly strin
   list: ["M8 6h13", "M8 12h13", "M8 18h13", "M3 6h.01", "M3 12h.01", "M3 18h.01"],
   power: ["M12 2v10", "M18.4 6.6a9 9 0 1 1-12.77.04"],
   powerOff: ["M18.36 6.64A9 9 0 0 1 20.77 15", "M6.16 6.16a9 9 0 1 0 12.68 12.68", "M12 2v4", "M2 2l20 20"],
+  passwordReset: [
+    "M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8",
+    "M3 3v5h5",
+    "M9 12h6a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1v-3a1 1 0 0 1 1-1z",
+    "M10 12v-2a2 2 0 1 1 4 0v2",
+  ],
 };

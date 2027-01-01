@@ -58,6 +58,12 @@ export {
   type OrciaTabStripVariant,
 } from "./primitives/OrciaTabStrip";
 export {
+  OrciaOptionCard,
+  OrciaOptionCardGroup,
+  type OrciaOptionCardGroupProps,
+  type OrciaOptionCardProps,
+} from "./primitives/OrciaOptionCard";
+export {
   OrciaSearchableSelect,
   type OrciaSearchableSelectOption,
   type OrciaSearchableSelectProps,

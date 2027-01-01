@@ -62,6 +62,7 @@ Distilled from `DESIGN.md` and `AD-22`. Follow every rule below when generating 
 - **`OrciaInput` / `OrciaSelect` / `OrciaTextarea`**: `testId?`, `allowPasswordManager?` + standard HTML element attrs
 - **`OrciaPasswordInput`**: password field with anti-password-manager defaults & visibility toggle
 - **`OrciaSearchableSelect`**: searchable combobox (`options: OrciaSearchableSelectOption[]`)
+- **`OrciaOptionCardGroup<T>` / `OrciaOptionCard`**: RGAA 4.1 radio-card selector (`value`, `onValueChange`, `ariaLabel?`, `ariaLabelledBy?`, `disabled?`; card: `value?`, `title`, `description`, `icon?`, `badge?`, `footer?`, `selected?`, `onSelect?`, `disabled?`)
 - **`OrciaRadixSelect<T>`**: `value`, `onValueChange`, `options: { value, label }[]`, `ariaLabel`, `placeholder?`, `disabled?`
 - **`OrciaDropdownMenu`**: `triggerLabel`, `items: { key, label, onSelect, disabled? }[]`
 - **`OrciaSwitch`**: `checked`, `onCheckedChange`, `ariaLabel`, `disabled?`

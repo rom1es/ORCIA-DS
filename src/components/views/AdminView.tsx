@@ -7,6 +7,8 @@ import {
   OrciaIcon,
   OrciaInput,
   OrciaIntegratedPageHeader,
+  OrciaOptionCard,
+  OrciaOptionCardGroup,
   OrciaPasswordInput,
   OrciaSelect,
   OrciaSpinner,
@@ -17,11 +19,6 @@ import {
   StatusBadge,
 } from '../../design-system';
 import type { OrciaIconName } from '../../design-system';
-import {
-  OrciaOptionCard,
-  OrciaOptionCardGroup,
-} from '../../proposals/primitives/OrciaOptionCard';
-import { PasswordResetIcon } from '../../proposals/icons/PasswordResetIcon';
 import {
   Pack,
   PlatformAccount,
@@ -1458,7 +1455,7 @@ export function AdminView({
                                     aria-label={`Réinitialiser le mot de passe de ${account.name}`}
                                     className="w-8 h-8 inline-flex items-center justify-center rounded-[var(--radius-sm)] bg-[var(--color-surface-base)] text-[var(--color-muted-foreground)] border border-[var(--color-border)] hover:text-[var(--color-primary-cobalt)] hover:border-[var(--color-primary-cobalt)]/50 transition-colors"
                                   >
-                                    <PasswordResetIcon size={15} />
+                                    <OrciaIcon name="passwordReset" size={15} />
                                   </button>
                                 </OrciaTooltip>
                                 <OrciaTooltip content="Modifier le compte">

@@ -60,24 +60,3 @@
   margin-bottom: 2px;
 }
 
-/* Underline OrciaTabStrip baseline alignment fix (upstream candidate for packages/ui) */
-.orcia-ds-tab-strip-row .orcia-ds-tab-strip.orcia-ds-tab-strip--underline {
-  align-items: stretch;
-}
-
-.orcia-ds-tab-strip-row .orcia-ds-tab-strip--underline .orcia-ds-tab-strip-item[role="tab"] {
-  white-space: nowrap;
-  flex-shrink: 0;
-  align-self: stretch;
-}
-
-.orcia-ds-integrated-page-header .orcia-ds-integrated-page-header-tabs {
-  max-width: 100%;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.orcia-ds-integrated-page-header .orcia-ds-integrated-page-header-tabs::-webkit-scrollbar {
-  display: none;
-}
-
